@@ -1,0 +1,67 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,amsmath,fancyvrb}
+\geometry{margin=2.2cm}
+\title{Síntesis continua (fase 3)\\\large Los bloques de \texttt{NAVA 1} redefinidos como funciones del tiempo}
+\author{Proyecto del autor (Nerio); ejecuta Sonnet 5.5}
+\date{2026-12-17 (mensaje 80)}
+\begin{document}\maketitle
+
+\section*{Por qué existe este documento}
+Los mensajes 57, 69 y 75 retiraron la síntesis por muestras (\texttt{docs/10}, \texttt{docs/18}). Aquí está la \emph{definición continua} que la reemplaza. Cada bloque es una función del tiempo $t$ en segundos exactos; ninguno conoce una tasa de muestreo, y todos pasan la pregunta del mensaje 75: ¿permite exportar a cualquier banda, tasa y precisión? Código: \texttt{src/synthesis.cc}, conectado a la exportación en \texttt{src/sampler.cc}; pruebas en \texttt{tests/synth\_test.cc} y \texttt{tests/dsd\_test.cc}.
+
+\section{La función de un tono}
+Con $\tau=t-t_{\text{inicio}}$ (tiempo exacto, racional), $U$ copias de \emph{unison}, $n$ el número de armónico:
+\[
+x(\tau)=g(\tau)\,\mathrm{env}(\tau)\Big[\tfrac1{\sqrt U}\sum_{c=0}^{U-1}\sum_{n\ge1}\operatorname{Im}\big(\kappa_n\,H(n f_c(\tau);\,f_{\mathrm{corte}}(\tau))\,e^{\,2\pi i\,n\,\Phi_c(\tau)}\big)\;+\;\text{sub}\Big],
+\]
+y el canal izquierdo/derecho es $x\cos\theta$, $x\sin\theta$ con $\theta=(\text{posición}+1)\pi/4$. Todo lo demás son definiciones de cada pieza.
+
+\section{Bloques}
+\begin{longtable}{@{}p{3.1cm}p{12.4cm}@{}}
+\textbf{Onda} & La \textbf{serie de Fourier completa} (infinita), con $\kappa_n=B_n+iA_n$ (término $B_n\sin+A_n\cos$): seno, $\kappa_1=1$; \textbf{sierra} $2p-1$: $B_n=-2/(\pi n)$; \textbf{cuadrada} de ancho $d$: $A_n=2\sin(2\pi nd)/(\pi n)$, $B_n=2(1-\cos 2\pi nd)/(\pi n)$ y término constante $2d-1$; \textbf{triangular} $4|p-\tfrac12|-1$: $A_n=8/(\pi^2n^2)$ para $n$ impar. La exportación \emph{corta} la serie en su banda y avisa; el máster la conserva entera (mensaje 71: sierra y cuadrada se admiten).\\
+\textbf{Unison, sub} & $U$ copias con frecuencias a $-d,\dots,+d$ centésimas (reparto lineal), cada una con ganancia $1/\sqrt U$; la copia 0 nace en fase 0 y la copia $c$ con fase $\{c\varphi\}$, $\varphi=0{,}618\ldots$ (decisión mía: antes era un \emph{hash}; esto es una constante, no un generador). \emph{Sub}: seno una octava abajo, amplitud \texttt{sub}, también pasa por el filtro.\\
+\textbf{Moduladores} & \texttt{lfo=destino:f:prof[:forma]} suma $\text{prof}\cdot s(f\tau)$, con $s$ seno, triangular $4|p-\tfrac12|-1$, cuadrada $\pm1$ o sierra $2p-1$ ($p$ fase en ciclos, nace en 0 con el tono); \texttt{curva=destino:a,d,s,r:prof} suma $\text{prof}\cdot\mathrm{env}_{adsr}(\tau)$. Destinos: \texttt{tono} (centésimas), \texttt{volumen} (dB), \texttt{corte} (octavas), \texttt{ancho} (0,05 a 0,95), \texttt{posicion} ($-1$ a $1$). Las contribuciones de varias claves se suman.\\
+\textbf{Tono (fase)} & $f_c(\tau)=f_0\,r_c\,2^{P(\tau)/1200}$ con $P$ la suma de los moduladores de tono, y la fase es la \textbf{integral exacta} $\Phi_c(\tau)=r_c f_0\int_0^\tau 2^{P(s)/1200}ds+\varphi_c$. Sin integral cerrada general, se calcula con cuadratura de Gauss en una \emph{rejilla propia en el tiempo} ($2^{-14}$~s, más fina si un LFO es rápido; \emph{nunca} la tasa de exportación) y se interpola con Hermite cúbica. MEDIDO: error máximo $1{,}4\cdot10^{-12}$ frente a una integral de Simpson independiente de 200\,000 cortes (vibrato de 30 centésimas a 5~Hz).\\
+\textbf{Filtro} & \textbf{Respuesta instantánea}: a cada armónico se le aplica la respuesta exacta de segundo orden a su frecuencia instantánea, con el corte de ese instante. Pasabajos $H=\omega_0^2/(\omega_0^2-\omega^2+i\omega\omega_0/Q)$, pasaaltos $-\omega^2/(\cdots)$, pasabanda $i\omega\omega_0/Q/(\cdots)$; $Q\ge0{,}5$; $f_{\mathrm{corte}}=f_0^{c}\,2^{C(\tau)}$ con $C$ los moduladores de corte. No tiene estado, ni transitorio, ni rejilla. MEDIDO: en el corte $|H|=Q$ y fase $-90^\circ$ a $10^{-12}$.\\
+\textbf{Volumen, posición} & $g(\tau)=10^{(\text{volumen}+V(\tau))/20}$; la envolvente ADSR es la de siempre (tramos lineales exactos).\\
+\end{longtable}
+
+\section{Decisiones mías (reversibles, \texttt{docs/19})}
+\begin{enumerate}
+  \item \textbf{El filtro es de respuesta instantánea y no una ecuación diferencial con estado.} Un filtro de verdad con corte móvil exige integrar una ecuación con transitorios; con cientos de armónicos por tono costaría órdenes de magnitud más y obligaría a recordar el pasado (el renderizador responde ``dame el instante $t$'' sin estado). La respuesta instantánea es exacta cuando el corte no se mueve y es el límite lento de la ecuación cuando se mueve; en barridos muy rápidos difiere del filtro real (no hay ``rastro''). Si el autor prefiere el filtro de ecuación diferencial, es una pieza nueva con tolerancia declarada.
+  \item \textbf{Unison $1/\sqrt U$.} Es una regla del bloque (que subir $U$ no duplique el nivel), no una normalización de la salida (mensaje 34): el volumen del tono sigue siendo el que se escribe.
+  \item \textbf{Un armónico entra si su frecuencia instantánea está bajo la banda de la exportación} (el corte sigue a la afinación si hay vibrato). Un armónico que cruza la banda aparece o desaparece de golpe; es la mezcla de ``serie completa'' y ``el exportador corta'' (mensaje 73). Cada exportación avisa de que corta las series.
+  \item \textbf{Banda de la exportación DSD por omisión:} $390{,}625\cdot N$~Hz (DSD64: 25~kHz; DSD128: 50~kHz; DSD256: 100~kHz\ldots), que es la banda limpia \emph{medida} del modulador (\texttt{docs/17}); \texttt{--banda} la cambia. En PCM, la mitad de la tasa.
+  \item \textbf{Integral exacta de las series} (núcleo B-spline de orden $k\ge1$): con $e(t)$ la envolvente por la ganancia, un armónico aporta $\operatorname{Im}\big[\kappa H z\,(eS-i\beta S')\big]$ con $S=\mathrm{sinc}^k$ y $\beta=\dot e$ (forma cerrada exacta si la envolvente es lineal en la ventana); el término de primer orden del filtro móvil $-iS'e\dot H$ también entra. Las ventanas que tocan una esquina de la envolvente o de un modulador se integran por Gauss en cada tramo liso. La evaluación por bloques interpola los coeficientes entre \emph{anclas} (intervalos que nunca cruzan una esquina y se parten por la mitad hasta que el error de interpolaci\'on es $\le10^{-9}$ del t\'ermino mayor, o sea $-180$~dB respecto de la se\~nal, por debajo del suelo del propio modulador; los coeficientes siguen el polinomio de segundo grado que pasa por las tablas de los extremos y del punto medio (el error se mide en el cuarto del intervalo, con una cuarta tabla), y la tabla del punto medio se reutiliza como extremo y la del final de un intervalo como inicio del siguiente): MEDIDO igual a la evaluaci\'on directa a $2\cdot10^{-9}$ (vibrato) y $4\cdot10^{-16}$ (barrido de corte, ancho de pulso).
+\end{enumerate}
+
+\section{Pruebas (todas dentro de \texttt{ninja check})}
+\begin{itemize}
+  \item \textbf{Guardián de la tasa} (\texttt{synth\_test}): con la misma banda, el cuadro $n$ a 48~kHz y el $2n$ a 96~kHz de un tono con unison, sub, vibrato, barrido de corte, trémolo triangular y posición móvil dan diferencia \textbf{exactamente 0}. Sin banda común la diferencia es $2{,}7\cdot10^{-4}$ (los armónicos entre 24 y 48~kHz), como debe ser.
+  \item \textbf{Las series son la forma de libro:} con 40\,000 armónicos la sierra, la cuadrada y la triangular coinciden con $2p-1$, $\pm1$ y $4|p-\tfrac12|-1$ (a $2\cdot10^{-4}$ la sierra y la cuadrada, que convergen como $1/N$; a $10^{-8}$ la triangular).
+  \item \textbf{Integral exacta de la síntesis} contra una función 64 veces más fina: $9\cdot10^{-7}$ ($k=1$), $2\cdot10^{-6}$ ($k=2$, 3); el límite es la regla de referencia (la sierra cortada a 20~kHz sola da $3\cdot10^{-6}$).
+  \item \textbf{Bloques contra directo:} seis variantes (sierra, unison+sub, vibrato, barrido de corte, ancho de pulso móvil con corte móvil, triangular pasabanda con trémolo), $k=1$ y 3, a $10^{-8}$.
+\end{itemize}
+
+\section{Doble-doble (PCM de m\'as de 53 bits; mensajes 75, 76 y 78)}
+La misma definici\'on del n\'ucleo 0 (el valor de la funci\'on) se eval\'ua en doble-doble (\texttt{SynthTone::value\_dd}, \texttt{src/synthesis\_dd.cc}) con error de $10^{-30}$ o menos; los tiempos son racionales exactos convertidos una sola vez. Lo que cambia respecto de la versi\'on de 53 bits, y por qu\'e:
+\begin{itemize}
+  \item \textbf{La fase del vibrato} es la integral de la frecuencia instant\'anea, resuelta en paneles de una rejilla propia del tiempo (nunca la tasa de exportaci\'on) por interpolaci\'on de Chebyshev de 24 nodos del integrando $2^{P(t)/1200}$. Cada panel se comprueba en cuatro puntos de prueba y se parte en dos hasta que el error es menor que $3\cdot10^{-30}$. La versi\'on de 53 bits usa una rejilla de Hermite c\'ubica con error medido $1{,}4\cdot10^{-12}$. Las rupturas (esquinas de las curvas, saltos de los LFO no senoidales) son bordes de panel exactos.
+  \item \textbf{El desfase de las copias de unison} es $\mathrm{frac}\,(c(\sqrt5-1)/2)$ con la proporci\'on \'aurea exacta (la versi\'on de 53 bits la escribe con 16 d\'igitos; la diferencia, $5\cdot10^{-17}$ ciclos por copia, queda por debajo de su propia tolerancia). La desafinaci\'on de cada copia es el racional exacto $-d+2dc/(U-1)$ cents.
+  \item Todo lo dem\'as es la misma f\'ormula: serie completa, filtro de segundo orden en cada arm\'onico, ancho de pulso, sub, ganancia y panorama m\'oviles. La recurrencia de los arm\'onicos se reinicia cada 64 con seno y coseno exactos.
+\end{itemize}
+\textbf{Validaci\'on independiente.} \texttt{tools/oraculo\_sintesis.py} (Python \texttt{decimal}, 90 d\'igitos, con su propia cuadratura de Gauss--Legendre compuesta para la fase) calcula 35 cuadros de cinco tonos: sierra, cuadrada, triangular y senoidal; unison; sub; los tres filtros; vibrato senoidal, triangular y cuadrado; curvas de altura y de corte; LFO de ancho, volumen y panorama. \texttt{tests/synth\_dd\_test.cc} exige menos de $10^{-28}$ y obtiene $1{,}2\cdot10^{-29}$, que es el suelo del propio doble-doble (una fase de cientos de ciclos con 32 d\'igitos tiene $10^{-30}$ ciclos de error y el arm\'onico 36 lo multiplica). Contra el camino de 53 bits la diferencia es $2{,}9\cdot10^{-11}$, la tolerancia de \'ese.
+\textbf{Pieza real.} La v3 completa como PCM entero de 64 bits a 44,1~kHz: 77~s con 16 hilos (14~min de CPU; 1,9 veces la m\'usica, el informe lo avisa), 28~MB. Difiere de la ruta de doble en $4{,}35\cdot10^{-11}$, y todas las muestras no nulas llevan informaci\'on en los 11 bits inferiores, que un double no puede guardar.
+
+\section{Límites que conviene conocer}
+\begin{itemize}
+  \item La integral exacta trata como lentos (primer orden) el ancho de pulso, el vibrato y la posición dentro de una ventana de $k/f_s$; el error es de segundo orden en $1/f_s$ y a tasas de DSD es despreciable; en PCM con núcleo $\ge1$ crece como $T^2$. El núcleo 0 (por omisión en PCM) no aproxima nada.
+  \item Velocidad medida: v3 en PCM 24~bits a 96~kHz, 36~s para 39,8~s de música (16 hilos); DSD: ver \texttt{docs/17}, sección 14.
+  \item Doble-doble cubre el n\'ucleo 0 (el valor de la funci\'on, el de por omisi\'on en PCM). Con n\'ucleo $\ge1$ el PCM sigue calcul\'andose en 53 bits y el informe lo dice.
+  \item El n\'umero de arm\'onicos bajo la banda de la exportaci\'on cambia a saltos cuando el vibrato hace cruzar un arm\'onico por la banda. Es parte de la definici\'on (la banda es de la exportaci\'on, mensajes 37 y 57) y el camino exacto lo calcula por bit; el modo opcional \texttt{--rejilla} no puede interpolar a trav\'es de un salto, as\'i que \texttt{SynthTone::band\_steps} lo localiza y esos bits se calculan exactos (\texttt{docs/18}).
+  \item Ruido: sigue pospuesto (\texttt{docs/03}). Distorsión: erradicada.
+\end{itemize}
+\end{document}

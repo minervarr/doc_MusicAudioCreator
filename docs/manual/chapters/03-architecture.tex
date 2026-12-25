@@ -1,0 +1,29 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Architecture}
+
+The code is C++23 with only the standard library. The core is a static library (\texttt{nava}), reused by the command-line tool and by the player; when it is built as a subdirectory of another project only the library is produced. Platform code is kept apart so that other systems can be added; only Linux is supported now.
+
+\begin{apatable}{Main Source Files}{tab:src}
+  \begin{tabular}{@{}lp{9.5cm}@{}}\toprule
+    \stubhead{Area} & Role \\ \midrule
+    \texttt{rational}, \texttt{parser} & Exact rational times and pitches; reader of the \texttt{.nava} text format (\texttt{NAVA 0} and \texttt{NAVA 1}). \\
+    \texttt{sin\_precision/} & The PREVIEW path (library \texttt{nava\_sin\_precision}): \texttt{sampler}, \texttt{render}, \texttt{synthesis\_rapida} (53-bit synthesis) and \texttt{nava\_c}. The precise library \texttt{nava\_preciso} can never call it: \texttt{nava\_muro}, a shared copy of the precise objects linked with \texttt{-Wl,-{}-no-undefined}, stops the build otherwise, and \texttt{tests/muro\_test.cc} guards the includes (\texttt{docs/25}). \\
+    \texttt{wav} & WAV writer that never clips. \\
+    \texttt{synthesis}, \texttt{synthesis\_dd} & Continuous synthesis blocks (waves, unison, sub-oscillator, filter, LFO, curves) in double-double precision (the definition and the precise evaluation; the 53-bit one is in \texttt{sin\_precision/}). \\
+    \texttt{precision} & Own double-double and arbitrary-precision arithmetic. \\
+    \texttt{fmath} & Correctly rounded elementary functions built only from basic IEEE operations, so every machine gives the same bytes; the standard library functions \texttt{sin}, \texttt{exp}, \texttt{log} and \texttt{pow} are forbidden in \texttt{src/}, guarded by a test. \\
+    \texttt{reference}, \texttt{reference\_pcm} & The faithful references: the complete function in closed form, certified rounding, DSD input by exact integral, PCM through a Kaiser-windowed sinc chosen by measurement. \\
+    \texttt{dsd} & The one-bit modulator loop (order, max$|H|$ and zeros of the noise are options). \\
+    \texttt{brava} & The \texttt{.brava} file: certified values before rounding, computed in parts and joined bit for bit, each chunk checked with SHA-256. \\
+    \texttt{sha256}, \texttt{comunidad} & Own SHA-256; coordinator and helper over POSIX sockets. \\
+    \texttt{export}, \texttt{nava\_c} & Exporter with report; a small C interface for hosts written in C++17. \\ \bottomrule
+  \end{tabular}
+\end{apatable}
+
+\section{From Function to File}
+
+A \texttt{.nava} document is parsed into notes and blocks. For each exported format the reference method computes certified values (the \texttt{.brava}), and a second stage rounds them into the target grid (PCM, with optional TPDF dither up to 20 bits) or runs them through the DSD modulator. Because the values are certified, a different machine, thread count or split of the work gives the same bytes. The loop arithmetic is fixed and declared.
+
+\section{Honest Warnings}
+
+The program reports before exporting what quality it will reach and why, the expected time against the music's length, and the limits of the computer and the format. A DSD128 export, for example, is a declared hardware limit of the chosen method.

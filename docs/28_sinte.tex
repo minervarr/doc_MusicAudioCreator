@@ -1,0 +1,120 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,enumitem,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{28 --- El sinte digital: por qu\'e cabe en el m\'aster de calidad infinita, y c\'omo est\'a hecho}
+\author{Nerio y Claude}
+\date{2026-12-20 (mensaje 145 del autor)}
+\begin{document}\maketitle
+
+\section{La pregunta del autor}
+Mensaje 145: ``anal\'ogico no se lleva bien con mi proyecto. Pero ¿puedes especificarme si es que s\'i lo hace? O sea que pueda
+ser parte del m\'aster de calidad infinita y no de calidad limitada por posiblemente problemas ah\'i en la f\'ormula. Pi\'ensalo
+bien.'' Y si cumple, construirlo ya y hacer con \'el una versi\'on nueva de Sad Eyes.
+
+\section{Respuesta: el anal\'ogico \emph{simulado} no cabe; el oscilador \emph{ideal} s\'i}
+El criterio es el del mensaje 75: una definici\'on vale si permite exportar a \emph{cualquier} banda, tasa y precisi\'on, sin
+techo. Repasamos cada pieza de un sintetizador anal\'ogico con esa regla:
+
+\begin{longtable}{>{\raggedright}p{3.6cm}>{\raggedright}p{2.2cm}p{9.6cm}}
+\textbf{Pieza} & \textbf{Veredicto} & \textbf{Por qu\'e}\\\hline
+Oscilador de sierra, pulso o cuadrada ideal & \textbf{Cabe} & Son series infinitas de arm\'onicos. Con brillo $\rho<1$ la suma
+$\sum \rho^{n-1}\sin(2\pi n x)/n$ tiene forma cerrada exacta: $\frac{1}{\rho}\operatorname{atan2}(\rho\sin 2\pi x,\,1-\rho\cos 2\pi x)$.
+Ning\'un parcial se corta; la exportaci\'on toma lo que su formato guarde.\\
+Ancho de pulso que cambia (PWM) & \textbf{Cabe} & El pulso es la resta de dos sierras desplazadas: $(S(x)-S(x-d))/2$. El ancho $d$
+puede ser cualquier funci\'on continua del tiempo; la f\'ormula sigue cerrada.\\
+``Filtro'' que se abre y se cierra & \textbf{Cabe as\'i} & El brillo $\rho(t)$ pesa los arm\'onicos por $\rho^{n-1}$: hace lo que
+el o\'ido espera de un pasabajos que se abre, y queda en forma cerrada.\\
+Filtro anal\'ogico de verdad (escalera de 24 dB, ecuaci\'on diferencial) & \textbf{No cabe} & Sus pesos por arm\'onico no forman
+una serie geom\'etrica: no hay forma cerrada, y sumarla cortando parciales pondr\'ia un techo de banda (msg 75). Tambi\'en es simulaci\'on.\\
+Resonancia (un pico en el arm\'onico $k$) & \textbf{Cabe; no hecha} & Pesos $r^{|n-k|}$: dos sumas geom\'etricas, forma cerrada; con
+$k$ no entero se mezclan $\lfloor k\rfloor$ y $\lceil k\rceil$ de forma continua. No se construy\'o todav\'ia: queda para cuando el o\'ido la pida.\\
+Unisono y desafinado & \textbf{Cabe} & Copias exactas con raz\'on $2^{c/1200}$ (calculada con la matem\'atica propia), fase inicial
+$k/N$. Nada discreto.\\
+Sub-oscilador & \textbf{Cabe} & Un seno exacto una octava abajo.\\
+Portamento y vibrato & \textbf{Cabe} & La fase es la integral exacta de la frecuencia (como en la viola).\\
+Envolvente ADSR & \textbf{Cabe} & Rectas en el tiempo. El lector exige ataque y liberaci\'on mayores que 0 y una ca\'ida si el
+sostenido es menor que 1, para que la amplitud nunca salte.\\
+Deriva t\'ermica, inestabilidad, ``calidez'' & \textbf{No cabe} & Es ruido o azar: o se define con valores sueltos (discreto) o
+es simulaci\'on de una carencia. El autor no quiere carencias (msg 113).\\
+Saturaci\'on, distorsi\'on, overdrive & \textbf{No cabe} & Erradicadas (msg 69).\\
+Ruido blanco & \textbf{No cabe hoy} & Queda en la propuesta \texttt{ruido} de \texttt{docs/27}, pendiente del autor.\\
+\end{longtable}
+
+Conclusi\'on: lo que hace bueno a un sintetizador para esta m\'usica (sierras, pulsos, filtro que barre, unisono, sub, bombeo) se
+puede definir \emph{perfecto}, sin techo y en forma cerrada. Lo que lo hace ``anal\'ogico'' (deriva, saturaci\'on, filtro con
+ecuaci\'on diferencial) son carencias o simulaci\'on y se quedan afuera. Por eso el instrumento se llama \texttt{sinte} y no
+``anal\'ogico'': es el oscilador ideal, del que los aparatos anal\'ogicos son aproximaciones.
+
+\subsection*{L\'imite honesto de precisi\'on}
+Cuando $\rho$ se acerca a 1, la forma cerrada pierde cifras: el error relativo crece como $1/(1-\rho)^2$. Por eso el brillo llega
+hasta 0.98, y cada voz declara esa condici\'on al camino preciso, que la suma a su cota certificada. Con $\rho=0.98$ se pierden
+unas 3.4 cifras de 32: quedan m\'as de 28, muy por debajo de cualquier formato. No es un techo de banda ni de tasa.
+
+\section{C\'omo est\'a hecho}
+Carpeta propia \texttt{instrumentos/sinte/}, sin nada compartido con los otros instrumentos (msg 115), con la misma forma que la viola:
+\begin{itemize}[nosep]
+  \item \texttt{sinte\_datos.hh} (los datos), \texttt{sinte\_formato.cc} (el lector de las l\'ineas \texttt{sinte}).
+  \item \texttt{preciso/sinte\_preciso.cc}: doble-doble, con su propio \texttt{atan2} (copia propia), dentro de \texttt{nava\_preciso} y del muro.
+  \item \texttt{sin\_precision/sinte\_rapido.cc}: la misma f\'ormula en 53 bits, solo para la vista previa.
+  \item \texttt{oraculo.py}: or\'aculo INDEPENDIENTE en Python decimal (70 d\'igitos). Suma la serie parcial por parcial (no usa
+        el atan2) e integra la fase con su propia cuadratura de Gauss-Legendre.
+\end{itemize}
+
+\subsection*{La l\'inea}
+\begin{verbatim}
+sinte inicio=0 duracion=1 frecuencia=110 onda=sierra brillo=0.3>0.9 brillo_tiempo=0.2
+      voces=7 desafinar=16 abrir=0.8 sub=-6 vibrato=10 vibrato_frecuencia=5.5 vibrato_retraso=0.3
+      ligado=0.05 desde=98 ataque=0.01 caida=0.2 sostenido=0.6 liberacion=0.1 volumen=-12 posicion=0
+\end{verbatim}
+\texttt{onda}: \texttt{sierra}, \texttt{pulso} (con \texttt{ancho}, de 0.01 a 0.99, \texttt{a} o \texttt{a>b}), \texttt{cuadrada}
+(pulso de ancho 1/2: solo arm\'onicos impares) o \texttt{seno}. El \texttt{brillo} va en l\'inea recta de \texttt{a} a \texttt{b}
+durante \texttt{brillo\_tiempo} segundos (0 = toda la nota) y luego se queda. \texttt{voces} de 1 a 16, repartidas de
+$-$\texttt{desafinar} a $+$\texttt{desafinar} cents y de $-$\texttt{abrir} a $+$\texttt{abrir} en el est\'ereo. El volumen se divide
+entre $\sqrt{N}$, para que $N$ copias suenen con la misma potencia que una. \texttt{sub} est\'a en dB relativos a la nota. Solo
+\texttt{inicio} y \texttt{duracion} siguen la \texttt{unidad}; los dem\'as tiempos van en segundos.
+
+\subsection*{Las esquinas}
+Cada voz declara al camino preciso los instantes exactos donde la funci\'on cambia de pendiente: el inicio, el fin del ataque,
+el fin de la ca\'ida, la suelta de la tecla, el fin del brillo, el fin del ligado, el fin de la rampa del vibrato y el final.
+
+\section{Pruebas (en \texttt{ninja check})}
+\begin{itemize}[nosep]
+  \item Or\'aculo independiente, tres notas (sierra $\times3$ con ligado, vibrato, brillo que cambia, sub y ADSR; pulso con
+        ancho que cambia a $\rho=0.95$ y altura racional 1309/3~Hz; seno): error m\'aximo $5.8\cdot10^{-30}$.
+  \item Guardi\'an de la tasa: el mismo instante le\'ido a 48 y a 96~kHz da exactamente el mismo valor en los dos caminos (297
+        instantes). La vista previa difiere del valor preciso en $2.3\cdot10^{-13}$.
+  \item Formato: seis l\'ineas inv\'alidas rechazadas (ataque 0, liberaci\'on 0, sostenido sin ca\'ida, brillo 0.99, onda
+        desconocida, desafinar con una sola voz).
+  \item 256 bits DSD64 certificados alrededor de las esquinas: cota peor $2.6\cdot10^{-28}$, 0 inciertos.
+  \item El muro sigue entero (20 archivos del camino preciso), y v4, v5 y v6 dan los mismos bits que antes.
+\end{itemize}
+Una trampa encontrada al escribir el or\'aculo: los par\'ametros que el programa lee como n\'umeros de 53 bits (brillo, ancho,
+sostenido, posici\'on) deben entrar al or\'aculo con el valor exacto de ese n\'umero, no como el decimal escrito; si no, aparece una
+diferencia de $10^{-17}$ que no es un error del programa.
+
+\section{Sad Eyes, versi\'on F (laboratorio)}
+\texttt{laboratorio/transcripcion/crystal\_sinte.py} genera \texttt{reconstruccion/sad-eyes-f-sinte.nava} (9957 l\'ineas). Todos
+los sintes son ahora \texttt{sinte}; no hay \'organo ni caja expresiva. El bombeo sale de cada nota: en el pulso el bajo y el
+coj\'in entran despacio, a contratiempo entran r\'apido, y el filtro se abre dentro del pulso.
+
+Capas: bombo de seno 160$\to$45~Hz m\'as un chasquido de sierra; caja de pulso 330$\to$160~Hz m\'as un racimo de piano; hi-hat de
+cuadrada brillante a 7040 y 9973~Hz; bajo de sierra con filtro que se cierra y sub-oscilador; coj\'in de sierra $\times7$ abierto en
+est\'ereo; arpegio de pulso cuyo ancho se estrecha (el sonido ``8 bits''), con eco de corchea con puntillo; lead de cuadrada
+$\times2$ que dobla la voz. La voz sigue en viola, porque no hay instrumento de voz todav\'ia (msg 145).
+
+Medido contra el original (\texttt{medir\_mezcla.py}; energ\'ia por banda relativa al total, en dB):
+\begin{center}\begin{tabular}{lrrrrr}
+ & sub $<60$ & bajo 60--250 & medio 250--4k & agudo $>4$k & armon\'ia\\\hline
+original & $-5.5$ & $-3.3$ & $-6.5$ & $-14.7$ & \\
+versi\'on E & $-7.4$ & $-2.3$ & $-6.8$ & $-17.8$ & 0.87\\
+versi\'on F & $-4.8$ & $-3.6$ & $-7.0$ & $-14.4$ & 0.85\\
+\end{tabular}\end{center}
+Las cuatro bandas quedan a menos de 0.7~dB del original; la versi\'on E se alejaba hasta 3~dB en los agudos. (Estas cifras de E
+salen de este medidor nuevo y no coinciden exactamente con las de la medici\'on suelta anterior.) Vista previa sin precisi\'on,
+209.9~s, ganancia constante declarada $-0.78$~dB, SHA-256 \texttt{fc94ff0c\ldots}. La mezcla se ajust\'o midiendo, no escuchando:
+el juicio es del o\'ido del autor.
+\end{document}

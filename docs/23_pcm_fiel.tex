@@ -1,0 +1,97 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{El PCM fiel: el borde de banda elegido midiendo\\[2pt]\large Fase 2 de la meta de lanzamiento (\texttt{docs/21}, punto 2; mensajes 89--91)}
+\author{Claude, para Nerio}
+\date{2026-12-17}
+\begin{document}\maketitle
+
+\section{La pregunta}
+El autor (mensaje 89, meta del mensaje 91): ``el borde de banda es el que más se acerca a la curva ideal pasada por un
+pasabajos perfecto, elegido MIDIENDO contra una referencia de fuerza bruta''. La curva ideal de un PCM a la tasa $f_s$ es
+\[ y(n)=\int x(t)\,\operatorname{sinc}(n-t)\,dt \qquad (t\ \text{en muestras}),\]
+la función completa $x$ del \texttt{.nava} (todos los armónicos, sin banda) pasada por el pasabajos perfecto en $f_s/2$ y
+muestreada. Así un conversor ideal reconstruye exactamente lo que hay bajo $f_s/2$ y nada se pliega.
+
+\section{La referencia de fuerza bruta}
+\texttt{tools/medidas/borde\_de\_banda.cc}: integra la función completa (la misma de la referencia del DSD,
+\texttt{docs/22}: forma cerrada, cortes exactos en esquinas y saltos, Gauss-Legendre 16 contra 11, acumulado en doble-doble;
+método nuevo \texttt{ReferenceDsd::integrate}) contra el seno cardinal de $f_s/2$ con ventana de Kaiser
+($\beta=30$, rechazo y rizado $\sim10^{-14}$, unos $-280$~dB) de $\pm N$ muestras. Se calcula con $N$ y con $N/2$: la
+diferencia dice cuánto de lo medido depende de la ventana. 16 bloques de 32 muestras (la mitad en el comienzo de una nota, la
+otra mitad repartida).
+
+\section{Lo medido (44\,100 Hz, 2026-12-17)}
+\begin{longtable}{p{7cm}rr}
+Candidata & v1 peor / rms (dBFS) & v3 peor / rms (dBFS)\\\hline
+A: hoy (valor puntual, armónicos solo bajo $f_s/2$) & $-98{,}6$ / $-123{,}1$ & $-99{,}7$ / $-119{,}9$\\
+B: valor puntual de la función completa, sin banda & $-98{,}6$ / $-123{,}1$ & $-67{,}1$ / $-85{,}9$\\
+C1--C4: integral contra B-spline de orden 1--4 & $-66$ a $-54$ & $-60$ a $-48$\\
+Seno cardinal con ventana, $N=20\,000$ contra $10\,000$ & $\mathbf{-208{,}0}$ & $\mathbf{-126{,}5}$\\
+\end{longtable}
+Resultados crudos: \texttt{tools/medidas/resultados/borde\_v1-fiel.44100.txt} y \texttt{borde\_v3-continua.44100.txt}.
+
+\textbf{Lectura.} El camino de hoy queda a unos $-99$~dBFS de la curva ideal, en los ataques: las esquinas de la envolvente
+tienen colas de espectro sobre $f_s/2$ que el corte por armónico no trata como el pasabajos perfecto. Los núcleos B-spline
+pierden más: atenúan dentro de la banda. En la v3 la propia curva ideal está definida solo hasta $-126$~dB: los armónicos de
+la sierra cruzan $f_s/2$ con el vibrato y justo en el borde un pasabajos perfecto es ambiguo (cualquier ventana realizable da
+allí un valor algo distinto); es un límite de la idea de ``pasabajos perfecto'', no de un método.
+
+\section{La decisión (Claude, reversible; registrada en \texttt{docs/19})}
+El PCM fiel es la integral exacta de la función completa contra el seno cardinal de $f_s/2$ con ventana de Kaiser
+($\beta=30$, $\pm20\,000$ muestras a cualquier tasa), redondeada con certeza a la cuadrícula del formato. Es la única forma
+medida que llega a la curva ideal ($-208$~dB en la v1). Cálculo: en cada intervalo de una muestra, los momentos de Taylor de
+la función ($\int x\,\theta^d$, en doble-doble, con los mismos cortes exactos); la salida es la suma de esos momentos por los
+coeficientes de Taylor exactos del núcleo en cada entero, con el truncamiento declarado ($<10^{-30}$).
+
+\section{Cómo se calcula (\texttt{ReferencePcm}, \texttt{src/reference\_pcm.cc})}
+\begin{itemize}
+\item \textbf{Núcleo.} $h(s)=\operatorname{sinc}(s)\,\dfrac{I_0(\beta\sqrt{1-(s/N)^2})-1}{I_0(\beta)-1}$, con $\beta=30$ y
+$N=20\,000$ muestras a cualquier tasa (el $-1$ hace que la ventana llegue a cero en el borde). La ventana se escribe como su
+serie (función entera) y cubre intervalos enteros: el intervalo $i$ ($[i-\tfrac12,i+\tfrac12]$) cuenta para la muestra $n$
+si $|n-i|\le N$. Así la definición es exacta y sin ambigüedad.
+\item \textbf{Momentos.} En cada intervalo, $M_{i,d}=\int_{-1/2}^{1/2}x(i+\theta)\,\theta^d\,d\theta$ para $d=0..34$,
+con los mismos cortes exactos de la referencia del DSD (esquinas, moduladores, saltos de onda), Gauss-Legendre 16 contra 11 y
+doble-doble (\texttt{ReferenceDsd::moments}).
+\item \textbf{Coeficientes.} Los de Taylor de $h(k-\theta)$ en $\theta$, exactos en doble-doble: el seno cardinal por la
+recurrencia $q_d=(a_d+q_{d-1})/k$ (con $\sin\pi(k-\theta)=-(-1)^k\sin\pi\theta$, sin perder dígitos para $k$ grande), la
+ventana por Horner sobre series de potencias, y el producto truncado.
+\item \textbf{Muestra.} $y(n)=\sum_{k=-N}^{N}\sum_{d}c_{k,d}\,M_{n-k,d}$, con una cota de error por muestra: error de cada
+momento por $\sum_d|c_{k,d}|$, truncamiento de Taylor $((\pi+\beta/N)/2)^{35}/35!\approx7\times10^{-34}$ por unidad de masa de
+la función, y aritmética.
+\item \textbf{Redondeo certificado} a la cuadrícula del formato (entero con la ganancia constante y el dither sumado antes;
+flotante de 32 o 64 bits al más cercano). Si la cota no decide entre dos puntos, se usa el más cercano al valor calculado y
+se cuenta en el informe con el nivel del más fuerte.
+\item \textbf{Los ecos del pasabajos se conservan.} El archivo empieza $N$ muestras antes del tiempo 0 del \texttt{.nava}
+(0,454~s a 44\,100~Hz; 0,057~s a 352\,800~Hz) y sigue $N$ muestras después del último sonido.
+\item \textbf{Archivo de trabajo} reanudable, uno por tasa (\texttt{base.pcm-TASA.trabajo}, 40 bytes por cuadro): todos los
+formatos a esa tasa (por ejemplo f32, f64 y entero de 64 bits a 352\,800~Hz) usan los mismos valores.
+\end{itemize}
+
+\section{Validación}
+\texttt{tests/reference\_pcm\_test.cc} (en \texttt{ninja check}): la serie del núcleo contra la fórmula directa en
+\texttt{long double}: $7{,}6\times10^{-19}$ (el límite del \texttt{long double}). Las muestras contra la integral de fuerza
+bruta de la misma definición (\texttt{ReferenceDsd::integrate}, el núcleo evaluado directamente en cada nodo): diferencia
+$\le3\times10^{-18}$ en el ataque de un tono clásico, en una sierra filtrada con vibrato y en el eco previo al tiempo 0 (la fuerza
+bruta usa pesos en \texttt{double}: ese es su límite). Exportación repetida desde cero: los mismos SHA-256.
+
+\section{Medido en una exportación corta (2026-12-17)}
+Un tono de 0,5~s a 44\,100~Hz: 16 y 24 bits, todas las muestras certificadas; f32, 2 valores no certificados a $-440$~dBFS
+(empates); f64, unos 36\,000 de 133\,000 no certificados, todos a $-166$~dBFS o menos. \textbf{Límite honesto:} en flotante
+de 64 bits el paso de la cuadrícula baja con el valor y en las colas del pasabajos queda más fino que la precisión del
+doble-doble sumado sobre una ventana de 40\,000 intervalos (cota $\sim2\times10^{-27}$ aun con tolerancia $10^{-31}$: se probó
+una pasada fina y se retiró porque casi no cambiaba nada y se repetía en cada formato). Velocidad: unas 56 veces la duración de
+la música a 44\,100~Hz con la máquina compartida; el costo crece con la tasa.
+
+\section{Lo que salió del código (mensaje 90, punto 3 de la meta)}
+El PCM ya no usa el camino rápido (\texttt{Sampler} con banda y núcleo, GPU doble-simple, tablas de anclas interpoladas):
+\texttt{--banda}, \texttt{--gpu} y \texttt{--nucleo-pcm} se eliminaron de \texttt{nava exportar}. La GPU doble-simple
+(\texttt{src/gpu\_synth.*}, \texttt{shaders/synth\_harm.comp}, \texttt{tests/gpu\_test.cc}) y la evaluación por bloques con anclas
+(\texttt{SynthTone::osc\_block}) se eliminaron; copia de registro en \texttt{archivo\_retirado/gpu\_doble\_simple/}. El
+\texttt{Sampler} queda solo para \texttt{nava render}, \texttt{nava volcar} y la estimación del pico continuo (que decide la
+ganancia constante), con la evaluación directa en cada instante.
+\end{document}

@@ -1,0 +1,402 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{fancyvrb}
+\geometry{margin=2.2cm}
+
+\title{La piedra angular\\
+\large musicAudioCreator, 16 de diciembre de 2026}
+\author{Nerio y Claude}
+\date{Escrito a petición del autor (mensaje 16): ``es un día memorable, guarda cada detalle''}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent El 16 de diciembre de 2026 nació de cero una forma de hacer música
+electrónica cuyo archivo fuente no son muestras sino \emph{funciones exactas del
+tiempo}. Ese mismo día, la primera música que el formato dice es de Mozart: los
+ocho compases que él mismo escribió del \emph{Lacrimosa}. Este documento recoge
+cómo se llegó hasta aquí, qué existe, cómo se comprobó, qué no se sabe todavía y
+cómo continuar. Es la piedra sobre la que se construye el resto.
+\end{abstract}
+
+\noindent\textbf{Complemento:} la cronología con hora exacta y fuente de cada hecho está en
+\texttt{docs/08\_linea\_de\_tiempo/} (preferida por el autor, mensaje 17). Este texto explica; aquella ordena.
+
+\section{Qué ocurrió hoy, en una página}
+Una frase del autor lo resume: \emph{``calidad infinita''}. Un archivo
+\texttt{.nava} es a la música lo que un SVG es a un dibujo: describe qué suena, no
+cuántas muestras tiene. Hoy ese principio dejó de ser una idea y pasó a ser algo
+que se compila, se prueba y suena:
+
+\begin{itemize}
+  \item Un formato de texto propio, \texttt{.nava} versión 0, con tiempo y
+        frecuencia como fracciones exactas y estéreo nativo.
+  \item Un renderizador que responde a una sola pregunta: \emph{dame los cuadros
+        $n$ a $m$ de ambos canales a esta frecuencia}, a cualquier frecuencia de
+        muestreo, sin estado oculto.
+  \item Una pieza real: \emph{Lacrimosa} (Réquiem K.~626), compases 1 a 8, lo único
+        que escribió Mozart, transcrita a ese formato (157 tonos, 39{,}4 s, 23 KB).
+  \item Un decodificador \texttt{.nava} para \texttt{audio\_engine} y un caso
+        \texttt{NAVA} en Matrix\_Player, que ya abren el archivo y entregan PCM
+        estéreo de 24 bits.
+  \item Un WAV de 24 bits y 96 kHz como \emph{modo desarrollador}, para oírlo hoy
+        mismo en la biblioteca de Matrix\_Player.
+\end{itemize}
+\textbf{Lo que todavía no está:} nadie ha escuchado la transcripción. Nada se llama
+``fiel'' hasta que el autor la oiga y la compare con la partitura.
+
+\section{El principio rector: fuente, no copia}
+\begin{itemize}
+  \item \textbf{Vectorial frente a ráster.} El \texttt{.nava} es la fuente; WAV, FLAC o
+        DSD son exportaciones, como un PNG respecto de un SVG. La ``calidad
+        infinita'' vive en la \emph{representación}: funciones continuas y tiempo
+        exacto, que pueden producir tantos puntos como se pidan.
+  \item \textbf{Creativo pero realista.} El libro es donde caben las ideas
+        salvajes; el código las aterriza en algo verificable.
+  \item \textbf{Todo propio.} Solo la biblioteca estándar de C++, nada externo. Solo
+        Linux por ahora (Windows y Android quedan anotados como deseo).
+  \item \textbf{Universal.} Pocas piezas generales que se combinan; nunca un catálogo
+        de sonidos sueltos. Lo que importa es que se traduzca a sonido.
+  \item \textbf{Estéreo desde el día uno}, nunca mono primero. Lo lateral es fiable;
+        la elevación y el delante--detrás (HRTF) quedan para más adelante.
+  \item \textbf{El proyecto no reproduce nada.} Quien reproduce es Matrix\_Player,
+        con el \texttt{audio\_engine} del autor; este proyecto no lo contiene.
+\end{itemize}
+
+\section{Cronología del día}
+Todas las fechas están en ISO 8601, UTC puro (sufijo \texttt{Z}), sin desfase de zona horaria.
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.4cm}
+                  >{\raggedright\arraybackslash}p{12.5cm}}
+\toprule
+\textbf{Momento} & \textbf{Hecho}\\
+\midrule\endhead
+Antes de la sesión larga & Mensajes 1 a 8: Linux y libro en \LaTeX{} con la clase propia
+  \texttt{apa7x}; herramienta \texttt{bdc} renombrada \texttt{clangd-ready};
+  \emph{calidad infinita} como requisito indispensable; extensión \texttt{.nava}
+  elegida; reutilizar \texttt{audio\_engine}; filosofía ``creativa pero realista''.\\
+Mensaje 9 & Estéreo nativo; música real desde el inicio; el \emph{Lacrimosa}.\\
+Mensaje 10 & Diseño aprobado (borrador 2); el pasaje del ``lloriqueo''; el autor
+  juzgará de oído.\\
+Mensaje 11 & Orden de crear mapa de ruta, buscar el dominio público, crear el
+  repositorio \emph{local} (``la nube no existe'').\\
+Mensaje 12 & Carpeta \texttt{assets} con dos partituras de IMSLP: manuscrito de Viena
+  y edición de André.\\
+Mensajes 13 y 14 & ``Prefiero la versión original, escrita por la patita delantera de
+  el homosapiens macho Mozart'' $\to$ \textbf{opción A: solo Mozart}, compases 1 a 8.\\
+2026-12-16T03:49:43Z & Commit \texttt{d0e0bc8}: cimientos (documentos, mapa de ruta, plan, CMake con
+  Ninja, prueba de humo).\\
+2026-12-16T03:58:35Z & \texttt{8137b78}: documentada la carpeta \texttt{assets}.\\
+2026-12-16T04:01:56Z & \texttt{7a04df8}: decisión de solo Mozart registrada.\\
+Mensaje 15 & Orden \texttt{/goal}: ``Tener la música de Mozart lista para escucharse con
+  Matrix Player''.\\
+2026-12-16T04:06:01Z & \texttt{bb6b4bf}: \textbf{el núcleo}: racionales, lector, renderizador estéreo,
+  WAV, herramienta \texttt{nava}, interfaz C; todas las pruebas pasan.\\
+2026-12-16T04:11:56Z & \texttt{07258a9}: \textbf{la transcripción} de los compases 1--8 y el ejemplo
+  \texttt{tono.nava}; prueba de ejemplos.\\
+2026-12-16T04:13:49Z & \texttt{e73c882}, \texttt{44931d4}: plan, mapa y estado actualizados; WAV de
+  biblioteca generado.\\
+Mensaje 16 & El autor aprueba el WAV como modo desarrollador y pide esta piedra
+  angular.\\
+\bottomrule
+\end{longtable}
+
+\section{Las decisiones, con su razón}
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.2cm}
+                  >{\raggedright\arraybackslash}p{11.7cm}}
+\toprule
+\textbf{Decisión} & \textbf{Por qué / quién}\\
+\midrule\endhead
+Extensión \texttt{.nava} & Elección del autor (mensaje 6).\\
+Solo los compases 1--8 de Mozart & Mensajes 13 y 14. Son lo único que escribió él; lo
+  demás lo completó Süssmayr. Se pospone el ``vuelve con más fuerza'', que cae en la
+  parte de Süssmayr.\\
+Sin motor de audio en este proyecto & Mensaje 8: el motor se edita en su origen y solo
+  Matrix\_Player lo lleva.\\
+Renderizador en C++23, adaptador en C++17 & El motor es C++17; la frontera es una
+  interfaz de estilo C (\texttt{nava\_c.h}). Propuesta de Claude, aceptada con el diseño.\\
+Fase por enteros & La fase de un tono $p/q$ en el cuadro $n$ es
+  $(p\cdot n)\bmod(q\cdot f_s)$ sobre $q\cdot f_s$, calculada con \texttt{\_\_int128} antes
+  de llamar al seno: sin deriva ni a $10^9$ segundos.\\
+Panorama de potencia constante & $\theta=(p+1)\pi/4$, izquierda $=\cos\theta$,
+  derecha $=\sin\theta$: $L^2+R^2$ es constante en cualquier posición.\\
+Sumar, no recortar & Si la suma pasa de 1{,}0 se avisa; no se recorta en silencio.\\
+Sintaxis de \texttt{envolvente} & Cuatro valores separados por \emph{comas}
+  (\texttt{ataque,decaimiento,sostenido,liberacion}); la barra ya es fracción. Decisión
+  de Claude, pendiente de ratificar.\\
+Unidad de tiempo = una corchea & 12/8 con la negra con puntillo a 48 por minuto:
+  $5/12$ de segundo por corchea. Provisional.\\
+Afinación La4 = 440 Hz & Provisional; la afinación histórica y la justa quedan en el
+  mapa (idea I7).\\
+Matrix\_Player por WAV en el modo desarrollador & Su biblioteca solo indexa
+  \texttt{.flac} y \texttt{.wav}. \textbf{El autor lo aprobó} (mensaje 16).\\
+\bottomrule
+\end{longtable}
+
+\section{Lo que existe, archivo por archivo}
+\subsection{Este proyecto (\texttt{musicAudioCreator}, 930 líneas de código y pruebas)}
+\begin{Verbatim}[fontsize=\small]
+include/nava/rational.hh  document.hh  parser.hh  render.hh  wav.hh
+                          nava_c.h  version.hh
+src/rational.cc parser.cc render.cc wav.cc nava_c.cc version.cc
+tools/nava/main.cc                       nava render|info archivo.nava
+tools/transcripcion/lacrimosa_c1_8.py    tabla de notas, compas a compas
+tests/  smoke rational parser render c_api examples   (assert simple, sin marco)
+examples/tono.nava   examples/lacrimosa.nava
+docs/00 .. 07 (.tex)   CLAUDE.md   CMakeLists.txt   CMakePresets.json
+\end{Verbatim}
+Compilar y probar: \texttt{cmake --preset linux-debug \&\& ninja -C build/linux\_debug check}.
+Seis pruebas (humo, racionales, lector, renderizador, interfaz C, ejemplos).
+
+\subsection{El formato \texttt{.nava} versión 0}
+\begin{Verbatim}[fontsize=\small,frame=single]
+NAVA 0
+unidad 5/12                 # una corchea
+tono inicio=1 duracion=1 frecuencia=554.365262 volumen=-17 posicion=-0.6
+     armonicos=1:1,2:1/2,3:1/3,4:1/4 envolvente=1/20,1/10,0.8,1/6
+\end{Verbatim}
+Primera línea \texttt{NAVA 0} (los bytes \texttt{NAVA} son la firma). \texttt{inicio},
+\texttt{duracion}, \texttt{frecuencia} obligatorias; \texttt{volumen} en dB (por defecto
+$-6$); \texttt{posicion} de $-1$ a $1$ (por defecto 0); \texttt{armonicos} \texttt{n:a,...};
+\texttt{envolvente} ADSR lineal en segundos exactos. \texttt{\#} comenta; se aceptan
+CRLF y marca BOM; las líneas con sangría continúan el \texttt{tono} anterior. Errores
+con línea y columna. El resultado es siempre la suma de todos los tonos.
+
+\subsection{En Matrix\_Player y \texttt{audio\_engine} (sin commit)}
+\begin{itemize}
+  \item \texttt{framework/audio\_engine/backends/nava/nava\_decoder.\{h,cpp\}}: clase
+        \texttt{ae::NavaDecoder} (C++17, solo incluye \texttt{nava\_c.h}). Lee el archivo
+        entero, entrega estéreo 24 bits empaquetado; \texttt{onOutputFormat()} adopta la
+        frecuencia del dispositivo; variable de entorno \texttt{NAVA\_RATE} (por defecto
+        96000).
+  \item \texttt{framework/audio\_engine/CMakeLists.txt}: opción \texttt{AE\_NAVA\_DIR}
+        (vacía por defecto; sin ella el motor compila como antes).
+  \item \texttt{core/CMakeLists.txt} y \texttt{core/src/decoder.cpp}: el códec \texttt{nava} y el
+        caso de la firma \texttt{NAVA}, junto al de DSD.
+  \item Activar: \texttt{-DAE\_NAVA\_DIR=/home/nerio/code/minervarr/musicAudioCreator}.
+  \item Nada se subió a ningún remoto. No se tocó el PKGBUILD ni el PDF del autor.
+\end{itemize}
+
+\section{Cómo se comprobó (y qué prueba cada cosa)}
+\begin{longtable}{>{\raggedright\arraybackslash}p{5.2cm}
+                  >{\raggedright\arraybackslash}p{10.7cm}}
+\toprule
+\textbf{Propiedad} & \textbf{Prueba}\\
+\midrule\endhead
+Fracciones exactas & \texttt{0.25}$\to$1/4; $1/3+1/6=1/2$; \texttt{1/0}, vacío, \texttt{abc},
+  \texttt{1/-2}, \texttt{1//2} dan error; el desbordamiento lanza.\\
+Lector & Valores exactos del ejemplo del diseño; error con línea y columna correctas;
+  CRLF, BOM y comentarios.\\
+Seno exacto & 440 Hz a 44100 y a 192000 coincide con $\sin(2\pi 440 t)$, error $<10^{-12}$,
+  también en el segundo $10^6$ y en el $10^9$.\\
+Sin estado oculto & Pedir el tramo en trozos de 1, 7 y 999 cuadros da muestras idénticas.\\
+Más allá del final & Ceros. Frecuencia $\ge$ Nyquist: aviso y silencio.\\
+Estéreo & $p=-1$ deja la derecha en 0; $p=+1$ la izquierda; potencia constante; dos tonos
+  suman exactamente.\\
+Envolvente y armónicos & Primer y último cuadro en 0; nivel de sostenido; los armónicos
+  suman como parciales separados.\\
+WAV & Cabecera RIFF de 2 canales, 24 bits, frecuencia pedida; $+1$ y $-1$ en los extremos.\\
+Interfaz C & Abrir, renderizar y cerrar da lo mismo que \texttt{render}; archivo roto da
+  nulo con mensaje.\\
+Ejemplos & \texttt{tono.nava} dura $3{,}1$ s; \texttt{lacrimosa.nava} no pasa de 1{,}0 en
+  ningún segundo.\\
+Matrix\_Player de punta a punta & Su propio \texttt{Decoder} abre el archivo: códec NAVA,
+  96 kHz, 2 canales, 24 bits, 3\,779\,200 cuadros (39{,}37 s); error máximo contra el
+  renderizador $1{,}5\cdot10^{-7}$ (la cuantización de 24 bits); pico $0{,}783$.\\
+\bottomrule
+\end{longtable}
+
+\section{La transcripción: de dónde sale cada nota}
+\begin{itemize}
+  \item \textbf{Fuente principal:} edición de André (IMSLP), \texttt{assets}, páginas 55--56
+        del PDF (impresa 33). \textbf{Contraste:} partitura coral SATB moderna
+        (\texttt{reference/partituras}) para ritmo y alturas de las cuatro voces.
+        El manuscrito de Viena (páginas 71--72) queda como cotejo futuro; no se ha
+        verificado que sea el autógrafo.
+  \item \textbf{Método:} se detectaron las líneas del pentagrama en la imagen y se
+        superpuso una regla de alturas para leer cada cabeza de nota, pentagrama por
+        pentagrama. La lectura a ojo sin regla falló varias veces; con regla, no.
+  \item \textbf{Compás 12/8, Larghetto, re menor.} Compases 1--2: solo cuerdas, el
+        suspiro de corcheas ligadas de dos en dos con negras separadas por silencios.
+        Compases 3--8: entran las cuatro voces con la cuerda callada.
+\end{itemize}
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.4cm}
+                  >{\raggedright\arraybackslash}p{13.5cm}}
+\toprule
+\textbf{Parte} & \textbf{Lo transcrito (alturas por compás)}\\
+\midrule\endhead
+Violines I & c.1: (do\#5 re5)(la5 si$\flat$5)(re5 do\#5)(do6 si$\flat$5);\;
+  c.2: (la5 re6)(si$\flat$5 sol5)(mi5 fa5)(la5 do\#5)\\
+Violines II & c.1: fa4 la4 sol4 do\#5;\; c.2: re5 mi4 re4 sol4\\
+Viola & c.1: re4 fa4 mi4 sol4;\; c.2: fa4 sol3 la3 la3\\
+Soprano & c.3--4: la4 (4) fa5 re5 re5. do\#5;\; c.5: re4 mi4 fa4 sol4;\;
+  c.6: la4 si4 do5 re5;\; c.7: mi$\flat$5. mi5. fa5. fa\#5.;\; c.8: sol5. sol\#5. la5. la4\\
+Alto & c.3--4: fa4 (4) re4 la4 sol4. sol4;\; c.5: la3 do\#4 re4 mi4;\;
+  c.6: fa4 si3 mi4 sol4;\; c.7: sol4. sol4. fa4. la4.;\; c.8: sol4. re5. re5. do\#5\\
+Tenor (suena una octava más grave que escrito) & c.3: re4 (4) la3 fa3 si3. la3;\;
+  c.4: la3 (4) fa3 si3. la3;\; c.5: fa3 la3 la3 do4;\; c.6: do4 sol\#3 la3 si3;\;
+  c.7: do4. do4. do4. mi$\flat$4.;\; c.8: re4. fa4. fa4. mi4\\
+Bajo & c.3--4: re3 (5) re3 mi3. la2;\; c.5: re3 la2 re3 do3;\; c.6: fa3 mi3 la2 sol2;\;
+  c.7: do3. si$\flat$3. la3. do4.;\; c.8: si3. si$\flat$3. la3. la3\\
+Órgano y bajos & Doblan al bajo vocal (suposición, ver abajo).\\
+\bottomrule
+\end{longtable}
+Un punto tras la nota indica la negra con puntillo (3 corcheas); el número entre
+paréntesis, la duración en corcheas cuando es mayor de lo habitual. Timbres
+provisionales: cuerdas con armónicos \texttt{1:1,2:1/2,3:1/3,4:1/4}; voces con
+\texttt{1:1,2:1/3,3:1/6,4:1/12}; órgano \texttt{1:1,2:1/2,3:1/4,4:1/8}. Posiciones:
+violín I $-0{,}6$; violín II $-0{,}3$; viola $+0{,}15$; soprano $-0{,}4$; alto $-0{,}15$;
+tenor $+0{,}15$; bajo $+0{,}4$; órgano $+0{,}55$.
+
+\section{Lo que no se sabe (dudas honestas)}
+\begin{enumerate}
+  \item \textbf{Nada se ha oído.} El juicio es del autor.
+  \item Violín I, compás 1, grupo 4: leído como do6 $\to$ si$\flat$5, con un signo que
+        parece un becuadro junto a la primera nota; podría ser si$\natural$5.
+  \item El pentagrama del órgano y los bajos no se transcribió aparte; se supone que
+        doblan al bajo vocal. Un contrabajo real sonaría una octava más grave.
+  \item El tenor del compás 4 tiene un reparto rítmico distinto del compás 3; se leyó así
+        de la partitura moderna y conviene cotejarlo con André.
+  \item La partitura coral moderna tiene licencia sin verificar (por eso está fuera de
+        git, como los dos PDF de IMSLP).
+  \item Unidad de tiempo, afinación y timbres son provisionales.
+  \item Un \texttt{.nava} puro todavía no entra en la biblioteca de Matrix\_Player.
+\end{enumerate}
+
+\section{El modo desarrollador: por qué el WAV es lo correcto}
+El autor aprobó (mensaje 16) renderizar a WAV ``para el modo desarrollador''. Quedan
+dos caminos con funciones distintas, y conviene no confundirlos:
+\begin{itemize}
+  \item \textbf{Modo desarrollador (hoy).} \texttt{nava render archivo.nava --rate N -o
+        salida.wav}: una exportación fija, útil para oír y para depurar en cualquier
+        reproductor. Está en
+        \texttt{dist/biblioteca\_matrix/Mozart/Lacrimosa K626 compases 1-8 (24-96)/01
+        Lacrimosa compases 1-8.wav} (22\,675\,244 bytes, ignorado por git; se regenera
+        en segundos).
+  \item \textbf{Modo fuente (destino).} Matrix\_Player abre el \texttt{.nava} y lo
+        renderiza a la frecuencia y profundidad que el dispositivo permita. Funciona a
+        nivel de decodificador; falta decidir cómo lo indexa la biblioteca.
+\end{itemize}
+El WAV es una copia ráster del vector: sirve de vara de medir, no de fuente.
+
+\section{Cómo continuar}
+\begin{enumerate}
+  \item \textbf{Oír} el WAV en Matrix\_Player (UMC204) y juzgar notas y emoción; anotarlo
+        en el mapa de ruta (tarea 10). Marcar como verificados los compases correctos.
+  \item Corregir lo que suene mal, compás y parte, y regenerar con
+        \texttt{python3 tools/transcripcion/lacrimosa\_c1\_8.py > examples/lacrimosa.nava}.
+  \item Decidir: indexar \texttt{.nava} en la biblioteca de Matrix\_Player; commit de los
+        cambios del motor; ratificar la sintaxis de \texttt{envolvente}.
+  \item Después (mapa de ruta): dos versiones con las mismas notas y distinto timbre o
+        espacio (H4); capítulo del libro con \texttt{apa7x} (H5); exportación a DSD y
+        prueba en el DAC con DSD (H6); afinaciones (I7); espacio 3D (I6).
+\end{enumerate}
+
+\section{Actualización posterior (2026-12-16, mensajes 22 a 36)}
+Esta piedra describe el primer día. Después ocurrió, en el mismo día, lo siguiente (detalle con fuente en
+\texttt{docs/08\_linea\_de\_tiempo/}):
+\begin{enumerate}
+  \item \textbf{Lectura fiel de la partitura.} El autor preguntó si el \texttt{.nava} era fiel (no lo era del todo).
+        Se reconstruyó la edición de André en MusicXML, midiendo las alturas por píxeles
+        (\texttt{docs/09\_lectura\_andre.tex}). Se corrigieron cuatro errores y el \texttt{.nava} pasó a generarse
+        desde ese MusicXML.
+  \item \textbf{Versiones.} La primera interpretación quedó congelada como \texttt{v1-fiel}
+        (\texttt{examples/lacrimosa/}, \texttt{tools/versiones.py}); el autor pidió conservarla.
+  \item \textbf{Síntesis electrónica.} El autor oyó la v1 (``la armonía sí la tiene, pero carece del alma de un
+        instrumento''). Se diseñó (\texttt{docs/10\_diseno\_sintesis.tex}) e implementó la etapa 1 del formato \texttt{NAVA 1}:
+        osciladores con \emph{unison} y sub, filtro resonante, distorsión sobremuestreada (RETIRADA, mensajes 69-70: motor por muestras erradicado, ver \texttt{docs/18}) y moduladores \texttt{lfo}/\texttt{curva}.
+  \item \textbf{Versión 2 electrónica}, con las mismas notas y otro diseño de sonido. Hito H4 (dos versiones con las
+        mismas notas) cumplido en lo técnico; falta el juicio del autor por oído.
+
+\item \textbf{Principio rector} (mensajes 35 y 36): el proyecto es un \emph{máster de calidad infinita}; las exportaciones son muestras de él. Ver \texttt{docs/11}.
+\item \textbf{DSD nativo y todo continuo} (mensajes 50 a 57, sesión con Opus): discusión sobre cómo distribuir el máster
+      (\texttt{docs/15}); plan del modulador de integral exacta con comparación teórica DSD64 a DSD1024 (\texttt{docs/16}).
+      Regla permanente del mensaje 57: \emph{nada de valores discretos, todo continuo}; se erradica el cálculo por muestras
+      y una versión nueva usará los bloques continuos. Sin tasa de referencia: la exportación la elige quien exporta.
+\end{enumerate}
+Lo que \emph{cambia} respecto a este documento: el formato ya no es solo la versión~0; hay siete pruebas
+automáticas, no seis; el ejemplo vive en \texttt{examples/lacrimosa/} (ya no \texttt{examples/lacrimosa.nava});
+y las correcciones se hacen en el MusicXML y los generadores, no en la tabla vieja.
+
+\section{Actualización 2026-12-19: el \texttt{.brava} y el cálculo entre muchas computadoras (mensajes 101--103)}
+El autor acepta que una exportación fiel tarde horas, pero no que cambie un bit. Pidió poder calcularla por pedazos, en una o
+en muchas computadoras, y unirla después (\texttt{.brava}, nombre suyo). Luego ordenó terminar todas las etapas
+(\texttt{/goal}). Detalle en \texttt{docs/24}.
+\begin{itemize}
+\item \textbf{B1:} el archivo \texttt{.brava} guarda los valores certificados antes del redondeo, con un SHA-256 por trozo.
+  \texttt{nava brava --parte K/N} calcula una parte y \texttt{nava exportar --brava} las une.
+\item \textbf{B2:} las matemáticas propias, correctamente redondeadas, hacen que cualquier computadora dé los mismos bytes. La
+  libm de esta máquina no lo era siempre, pero los valores certificados no cambiaron.
+\item \textbf{O:} el cálculo es de 1,5 a 12,6 veces más rápido sin cambiar un byte, porque hace las mismas operaciones en el
+  mismo orden. Lo que habría cambiado bytes se rechazó.
+\item \textbf{C:} \texttt{nava coordinar} y \texttt{nava ayudar} (o \texttt{prestar.sh}). Una parte solo se acepta con copias
+  idénticas de computadoras distintas y una verificación al azar. Se probó con un ayudante tramposo: el audio sale idéntico al
+  calculado sin ayuda.
+\item GCC y clang dan los mismos bytes, y \texttt{ninja check} pasa en release y en debug.
+\end{itemize}
+Queda, solo si el autor lo pide o lo permite: la comprobación larga de v1 DSD64 (\texttt{ee40d52e\ldots}), un punto de
+encuentro en internet y el cifrado.
+
+\section{Actualización 2026-12-19 (tarde): dos caminos y un muro (mensajes 105--109)}
+\texttt{nava renderizar --sin-precision} es la vista previa marcada para escuchar pronto; \texttt{--con-precision} (=
+\texttt{nava exportar}) es lo fiel. El enlazador garantiza que lo preciso nunca use lo sin precisión (\texttt{nava\_muro});
+el pico del PCM entero ya sale solo de lo certificado. Detalle en \texttt{docs/25}.
+
+\section{Para quien retome esto}
+Lea, en orden: \texttt{CLAUDE.md}, este documento, \texttt{docs/02\_mensajes\_del\_autor.tex},
+\texttt{docs/01\_handoff.tex} (sección ``Ya respondido''). Reglas permanentes: responder
+siempre en español; guardar cada mensaje del autor textual al final de
+\texttt{docs/02}; no repetir preguntas ya respondidas; \texttt{git\_wrapper} en lugar de
+\texttt{git}; el repositorio es local y \emph{jamás} se sube ni se le añade un remoto; no
+incluir el motor de audio aquí; documentar en \texttt{.tex}; explicar antes de hacer algo
+grande; no llamar ``fiel'' a nada sin que el autor lo haya oído.
+
+\bigskip
+\noindent\emph{Hoy, por primera vez, un archivo de texto de 23 KB describió una
+música de Mozart con una precisión que ninguna muestra fija puede igualar, y un
+reproductor del autor lo convirtió en sonido.}
+
+\section{Actualizaci\'on 2026-12-20: instrumentos digitales (mensajes 113--127)}
+El autor pidi\'o instrumentos \emph{digitales}, no simulados: algo nuevo, perfecto y reproducible a toda escala, con arm\'onicos
+perfectos y cualquier altura. Se construyeron tres, cada uno con su c\'odigo completamente separado en \texttt{instrumentos/}:
+\begin{itemize}[nosep]
+  \item \texttt{organo}: registros flauta, tapada, principal y leng\"ueta en cualquier pie, que pueden transformarse dentro de la
+        nota, y caja expresiva;
+  \item \texttt{piano}: golpe y ca\'ida por parcial, pedal derecho, tonal y suave, pedal por rango, y halo de un piano infinito en
+        forma cerrada ($\pi^2/6-1$);
+  \item \texttt{viola}: la cuerda frotada ideal, con presi\'on, arco, vibrato y ligado; el tipo es solo una etiqueta.
+\end{itemize}
+Todos son series infinitas en forma cerrada y entran en la referencia fiel por \texttt{src/instrumento.hh}, con cortes exactos y
+redondeo certificado. Cada uno tiene su or\'aculo independiente: coinciden a $10^{-29}$--$10^{-31}$. El guardi\'an de la tasa da
+valores id\'enticos en los dos caminos, y el muro cubre \texttt{instrumentos/*/preciso}. Versiones nuevas: \texttt{v4-viola-organo}
+y \texttt{v5-piano}, y despu\'es \texttt{v6-completa} (todos los instrumentos, msg 131). Con precisi\'on se exportan solo fragmentos
+cortos (msg 127). Dise\~no: \texttt{docs/26}.
+
+\section{Actualizaci\'on 2026-12-20 (noche): el laboratorio de transcripci\'on (mensajes 132--138)}
+El autor quiso rehacer \emph{Sad Eyes} de Crystal Castles, que le recuerda a la Lacrimosa. Fuera del producto, en
+\texttt{laboratorio/} (ignorado por git, un entorno \texttt{uv} por programa), se separaron las pistas con Demucs y se
+transcribieron con dettato y Basic Pitch (MuScriptor espera el acceso del autor). \texttt{evaluar.py} mide cada MIDI contra el
+audio. \texttt{analizar.py} encontr\'o 135 pulsos por minuto exactos (semicorchea = 1/9 s), Eb menor y un puente en F\# menor.
+Dentro del proyecto qued\'o solo \texttt{tools/transcripcion/midi\_a\_nava.py} (biblioteca est\'andar). El autor eligi\'o la
+reconstrucci\'on de \'organo y pidi\'o un \emph{Mozart digital}: \texttt{mozart\_digital.py} escribe un arreglo nuevo en
+rejilla racional exacta (coral de \'organo, pedal, melod\'ia en viola con ligado, suspiros de la Lacrimosa, coda en Eb mayor).
+Detalle en \texttt{docs/01}, decisiones en \texttt{docs/19}.
+
+\section{Actualizaci\'on 2026-12-20: el sinte digital (mensajes 144--145)}
+El \'organo no encajaba en \emph{Sad Eyes} (msg 144). El autor pregunt\'o si un sintetizador ``anal\'ogico ideal cabe en el
+m\'aster de calidad infinita (msg 145). Respuesta (\texttt{docs/28}): lo anal\'ogico simulado no; el oscilador ideal s\'i. Se
+construy\'o \texttt{instrumentos/sinte/} (sierra, pulso con ancho variable, cuadrada, seno; brillo como filtro en forma cerrada;
+unisono; sub; ADSR; ligado y vibrato exactos), con or\'aculo independiente ($5.8\cdot10^{-30}$) y guardi\'an de la tasa. La
+versi\'on F de \emph{Sad Eyes} usa solo \texttt{sinte} para los sintes y queda a menos de 0.7~dB del original en cada banda.
+
+\section{Actualizaci\'on 2026-12-20: Sad Eyes vuelve al \'organo (mensajes 146--149)}
+Msg 146: la tabla de veredictos de \texttt{docs/28} lista lo que no cabe; nada de eso se construy\'o (falta de documentaci\'on, reconocida). Msg 147: hablar en espa\~nol. Msg 148: los instrumentos cumplen la calidad infinita (el formato limita, nunca la f\'ormula). Msg 149: el autor descarta las versiones B a F y se queda con la A (\'organo). Revisi\'on a fondo: afinaci\'on La=440 y notas correctas; el tono raro era el registro \texttt{tapada:16} del bajo, cuya quinta $1.5f$ sonaba tan fuerte como la nota. Versi\'on G (\texttt{docs/29}, \texttt{organo\_fiel.py}): bajo \texttt{principal:8:0:0.47,flauta:16:-4:0}, sintes \texttt{principal:8:0:0.45}, bater\'ia de la pista real con \texttt{sinte}, sin voz; armon\'ia 0.87 $\to$ 0.94.
+
+\end{document}

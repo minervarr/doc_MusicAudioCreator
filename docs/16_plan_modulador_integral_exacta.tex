@@ -1,0 +1,232 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fancyvrb,amsmath,amssymb}
+\geometry{margin=2.2cm}
+\title{Plan: DSD nativo desde la función exacta\\\large Modulador de integral exacta, comparación DSD64 a DSD1024 y erradicación de lo que se calcula por muestras}
+\author{Escrito por Opus 5.5 para que lo ejecute Sonnet; autor del proyecto: Nerio}
+\date{2026-12-16 (mensajes 54 a 57)}
+\begin{document}\maketitle
+
+\section*{0. Antes de empezar (para Sonnet)}
+\begin{itemize}
+  \item Lee en este orden: \texttt{CLAUDE.md}; \texttt{docs/11\_principio\_rector.tex}; \texttt{docs/12\_plan\_maestro.tex} (hitos M6 y M7, que este
+        plan detalla); \texttt{docs/15\_discusion\_formato\_distribucion.tex} (la discusión y la respuesta de Opus); \texttt{docs/10\_diseno\_sintesis.tex}
+        (qué bloques del \texttt{.nava} se calculan hoy por muestras); mensajes 50 a 56 de \texttt{docs/02}.
+  \item Responde siempre en español. Fechas ISO 8601 en UTC puro con \texttt{Z}, tomadas de \texttt{date -u}, nunca inventadas.
+  \item \textbf{Teórico frente a medido.} Toda cifra lleva su etiqueta: \emph{teórica} (sale de un modelo, como \texttt{tools/modulador/teoria\_ntf.py})
+        o \emph{medida} (sale de correr el modulador real y analizar sus bits). Nunca presentes una cifra teórica como medida. Este documento, hoy,
+        solo contiene cifras teóricas.
+  \item Sin librerías externas: Python estándar (siempre con \texttt{python3 -I}) y C++ estándar. Evita técnicas ajenas con nombre; deriva y escribe
+        lo propio (mensaje 34). Las ideas de este plan están derivadas aquí, desde cero.
+  \item \textbf{DSD solo nativo} (mensaje 37): el modulador recibe la función del \texttt{.nava} evaluada (o integrada) a su propia tasa; nunca un PCM
+        intermedio guardado. Si algo no se puede hacer así, no se produce.
+  \item Explica al autor antes de cualquier paso grande. El código de producto (C++ del núcleo) solo se escribe con el diseño aprobado: las etapas
+        E0 a E4 son herramientas de investigación en \texttt{tools/modulador/} y no tocan el núcleo; la etapa R tiene la dirección decidida por el
+        autor (mensaje 57) pero su diseño concreto se le presenta antes de programar; E5 necesita su visto bueno, que se pide mostrando las
+        mediciones de E1 a E4.
+  \item \textbf{Regla de continuidad (mensaje 57, permanente, \texttt{docs/11})}: nada de valores discretos en la definición del sonido; todo continuo.
+        Lo discreto solo existe en el archivo exportado. Esto incluye las herramientas de este plan: el modulador recibe la función, no muestras guardadas.
+  \item Al terminar cada etapa: mensaje del autor literal en \texttt{docs/02}, eventos en \texttt{docs/08\_linea\_de\_tiempo/generar.py} (y regenerar),
+        traspaso en \texttt{docs/01}, y \texttt{python3 -I tools/cierre.py} sin avisos.
+\end{itemize}
+
+\section{La idea en una página}
+\begin{enumerate}
+  \item Un bit vale $+1$ o $-1$; el valor $0.3$ no cabe. El error de \emph{cada} bit es mayor que la señal y no se puede reducir: solo se elige en qué
+        frecuencias vive (``cama de agua''). El modulador es esa elección.
+  \item El modulador lleva una \emph{deuda} (lo que debió emitir menos lo que emitió) y la mantiene acotada; así el promedio de $N$ bits se equivoca
+        en $\sim1/N$: lo lento (audio) queda limpio y lo rápido (ultrasonido) se llena de ruido. Orden $L$: se acotan también las sumas sucesivas de
+        la deuda, error $\sim1/N^L$. Más orden pide más ``crédito'': el lazo se vuelve inestable antes del 100\,\% de nivel.
+  \item Casi todo conversor moderno ya modula por dentro, en tiempo real y con recursos fijos. Hacer el DSD nativo desde el \texttt{.nava} significa
+        que la modulación la hace \emph{nuestro} programa, sin prisa, con la función exacta y con tanta búsqueda como queramos.
+  \item \textbf{Integral exacta.} Evaluar la función en un punto por bit es muestrear: lo que la función tenga por encima de $f_s/2$ se repliega.
+        En lugar del punto se usa el \emph{promedio exacto} de la función sobre el intervalo del bit (o un promedio ponderado de orden $k$), calculado
+        de forma analítica cuando la función lo permite y con cuadratura de error acotado cuando no. Es el equivalente digital de un conversor
+        sigma-delta de tiempo continuo grabando un sintetizador analógico perfecto, sin ruido térmico.
+  \item \textbf{Mirar hacia adelante.} En exportación no hay prisa: en vez de decidir cada bit solo con el pasado, se exploran varios futuros
+        posibles y se elige el camino de menor error. Debería subir el nivel máximo estable y bajar el ruido (\emph{a medir}).
+\end{enumerate}
+
+\section{Comparación teórica DSD64 a DSD1024 (mensaje 55)}
+\subsection*{Cómo se calculó}
+\texttt{python3 -I tools/modulador/teoria\_ntf.py} (Python estándar, unos 20~s). Modelo \textbf{lineal teórico}, no medido:
+\begin{itemize}
+  \item Error de 1 bit como ruido blanco de varianza $\Delta^2/12=1/3$ (niveles $\pm1$). Para 1 bit este modelo es aproximado (unos dB).
+  \item Función de transferencia del ruido $H(z)=\prod(\text{ceros})/\prod(1-p_kz^{-1})$, con $h_0=1$. Polos: Butterworth paso-alto llevado al
+        dominio digital por la transformación bilineal, con el corte elegido para que $\max|H|=1.5$ (regla clásica de estabilidad para 1 bit: es una
+        \emph{heurística}, no una garantía). Ceros: todos en continua, u ``optimizados'' para una banda $B$: raíces del polinomio de Legendre de
+        orden $L$ escaladas a $B$ (minimizan el ruido integrado en $[0,B]$; derivación: con ceros en $\pm\theta_i$ y cerca de continua,
+        $|H|\approx|p(\omega)|$ con $p$ mónico de grado $L$, y el mónico de norma $L^2$ mínima en $[-B,B]$ es el de Legendre).
+  \item Nivel de referencia: seno de amplitud 1 (100\,\% de modulación). En el convenio del SACD (0~dB = 50\,\%) réstense 6~dB a todo margen.
+  \item \textbf{Referencia física}: ruido térmico de una resistencia de 1~k$\Omega$ a 300~K frente a una salida de 2~V eficaces:
+        $4kTR/(2\,\mathrm{V})^2\Rightarrow -173.8$~dB/Hz, es decir $-130.8$~dB en 20~kHz y $-123.8$~dB en 100~kHz. Ningún conversor real es más
+        silencioso; los buenos están algunos dB por encima. La columna ``limpio hasta'' es la frecuencia donde la densidad del ruido del modulador
+        cruza ese ruido térmico: por debajo, el error digital es físicamente imperceptible e inmedible.
+\end{itemize}
+
+\subsection*{Resultado (mejor diseño razonable por tasa; tabla completa al correr el script)}
+\begin{longtable}{@{}lllrrrr@{}}
+\textbf{Tasa} & \textbf{Orden} & \textbf{Ceros} & \textbf{0--20k} & \textbf{20--50k} & \textbf{50--100k} & \textbf{Limpio hasta}\\\hline
+DSD64 (2,8~MHz)    & 7 & opt.\ 20k  & $-142$ & $-57$  & $-18$  & 20~kHz\\
+DSD64              & 9 & opt.\ 20k  & $-159$ & $-48$  & $-15$  & 21~kHz\\
+DSD128 (5,6~MHz)   & 7 & opt.\ 20k  & $-187$ & $-102$ & $-55$  & 30~kHz\\
+DSD128             & 9 & opt.\ 50k  & $-147$ & $-142$ & $-50$  & 50~kHz\\
+DSD256 (11,3~MHz)  & 7 & opt.\ 100k & $-137$ & $-136$ & $-129$ & 87~kHz\\
+DSD256             & 9 & opt.\ 100k & $-149$ & $-148$ & $-143$ & 101~kHz\\
+DSD512 (22,6~MHz)  & 5 & opt.\ 100k & $-154$ & $-148$ & $-145$ & 108~kHz\\
+DSD512             & 7 & opt.\ 100k & $-182$ & $-181$ & $-174$ & 136~kHz\\
+DSD1024 (45,2~MHz) & 7 & opt.\ 100k & $-227$ & $-226$ & $-220$ & 252~kHz\\\hline
+\multicolumn{7}{l}{Ruido integrado en cada banda, en dB respecto de un seno de amplitud 1. \textbf{Teórico, no medido.}}
+\end{longtable}
+
+\subsection*{Lectura}
+\begin{itemize}
+  \item \textbf{En DSD ninguna tasa está limpia ``en todo el espacio''.} Por la cama de agua, el ruido tiene que vivir en algún sitio; lo que se elige
+        es \emph{dónde empieza}. La pregunta correcta es: ¿hasta qué frecuencia el error queda bajo la física?
+  \item \textbf{Solo lo audible (hasta 20~kHz):} desde DSD64 con orden 7 y ceros optimizados, el error en banda ($-142$~dB) ya queda bajo el ruido
+        térmico ($-131$~dB). Con el convenio del SACD y la pérdida real frente a la teoría, el margen se estrecha: \textbf{DSD128 es la primera tasa con
+        margen holgado} ($-187$~dB).
+  \item \textbf{Con la política del autor de ``más información, sin corte en 20~kHz'' (mensaje 39)} y tomando 100~kHz como banda generosa:
+        DSD256 queda al límite (órdenes 7 a 9 rozan el ruido térmico); \textbf{DSD512 es la primera tasa claramente limpia hasta 100~kHz}
+        (limpia hasta 108--136~kHz, con 50~dB de margen en orden 7). DSD1024 llega a unos 250~kHz.
+  \item \textbf{No hay tasa de referencia} (mensaje 57; corrige una recomendación mía anterior): el máster es la función; cada exportación la
+        condiciona quien exporta, y al escuchar con el motor de audio se obtiene lo máximo del dispositivo. Esta tabla es \emph{información}: alimenta el
+        aviso del programa antes de exportar (qué banda queda limpia con la tasa elegida) y el manual (\texttt{docs/13}). Se confirma o corrige con E2.
+  \item Comparación honesta: un PCM de coma flotante a 352,8~kHz está limpio, sin modulador, hasta 176~kHz; su error es de redondeo y relativo a la
+        señal. Lo que el DSD nativo aporta no es ``más bits útiles'' sino que la modulación final la hacemos nosotros desde la función exacta.
+  \item Lo que \emph{ninguna} tasa arregla: el ruido ultrasónico fuera de la banda limpia es enorme (casi toda la potencia del error, del orden de la
+        señal) y lo tiene que quitar el filtro analógico del conversor; si no, puede crear intermodulación en amplificadores y tweeters. Tampoco
+        arregla la inestabilidad del reloj (\emph{jitter}) del conversor ni un chip que vuelva a modular el DSD por dentro.
+\end{itemize}
+
+\section{Erradicar lo que se calcula por muestras (mensaje 56)}
+El autor no quiere nada que limite la filosofía. Lo que la limita no son los efectos (un filtro o una distorsión son funciones bien definidas de
+una señal continua) sino que hoy se calculan \emph{por muestras}: su resultado cambia con la tasa de salida (\texttt{docs/10}, auditoría). Se
+\textbf{erradica el cálculo por muestras} y cada bloque se redefine como función continua del tiempo. Regla nueva para todo bloque:
+\begin{quote}\emph{La definición es continua. El cálculo tiene una tolerancia declarada (por ejemplo $10^{-14}$ relativa) y su rejilla interna
+\textbf{nunca depende de la tasa de exportación}. Dos exportaciones distintas son muestras de la misma función.}\end{quote}
+
+\textbf{NOTA (mensaje 69): las filas \texttt{distorsion} y \texttt{onda=ruido} de esta tabla quedan RETIRADAS} (la primera por orden del autor; la segunda porque ``miles de senos'' es una cantidad finita). Ver \texttt{docs/18}.
+
+\begin{longtable}{@{}p{2.6cm}p{4.6cm}p{8.2cm}@{}}
+\textbf{Bloque} & \textbf{Hoy (se erradica)} & \textbf{Definición continua (propuesta)}\\\hline
+\texttt{onda} sierra, cuadrada, pulso & Saltos suavizados con PolyBLEP (técnica ajena; deja replegado de $-29$ a $-64$~dB). &
+Suma exacta de armónicos hasta la banda declarada del formato (en DSD, la banda limpia medida; en PCM, Nyquist), por recurrencia de fasores.
+Limitada en banda por construcción: no hay nada que replegar.\\
+\texttt{onda} triangular & Igual. & Igual: suma de armónicos (decaen como $1/n^2$).\\
+\texttt{filtro} & Filtro de variable de estado discreto (TPT), a la tasa de salida. &
+La ecuación diferencial de segundo orden del filtro, $y''+\frac{\omega_c}{Q}y'+\omega_c^2y=\omega_c^2x$ (y sus variantes paso-alto y paso-banda),
+con estado inicial nulo al empezar el tono. \textbf{Corte constante}: la entrada es suma de senos por envolventes exponenciales o polinómicas por
+tramos, familia cerrada bajo esta ecuación: solución \emph{exacta} en forma cerrada (respuesta forzada componente a componente más la homogénea,
+ajustada en cada borde de tramo). \textbf{Corte que se mueve} (\texttt{curva} o \texttt{lfo} sobre \texttt{corte}): no hay forma cerrada; se integra
+la ecuación con un método implícito de orden alto y paso adaptativo con tolerancia declarada, sobre una rejilla propia de la función.\\
+\texttt{distorsion} & Calculada a $4\times$ la tasa y reducida con un FIR (deja $\approx1{,}1$\,\% de rebasamiento, Gibbs). &
+Función sin memoria aplicada a la señal continua: $\tanh(gx(t))$, $\sin(\tfrac{\pi}{2}gx(t))$ o el recorte duro (efecto artístico, no recorte de
+salida). El resultado es continuo pero de banda infinita; \textbf{lo limita el núcleo de integral de la exportación} (sección 4), no un FIR. En el
+recorte duro hay que localizar los quiebres ($x(t)=\pm1/g$) y partir la cuadratura en ellos.\\
+\texttt{onda=ruido} & Ruido blanco determinista por muestras: es otro a cada tasa. &
+Serie de Fourier aleatoria determinista: muchos senos (miles) de frecuencia, amplitud y fase sacadas de un generador con semilla del número
+de tono, con el espectro deseado (blanco: amplitudes iguales) hasta una banda declarada. Es continua e igual a toda tasa. La otra opción que se
+consideró (valores aleatorios a una tasa interna) \textbf{queda descartada} por la regla de continuidad (mensaje 57). Cuántos senos y su
+reparto se deciden midiendo que el resultado suene y se mida como ruido (espectro plano, sin tonos audibles).\\
+\end{longtable}
+
+\textbf{Versiones congeladas.} \texttt{v1-fiel} no usa ninguno de estos bloques: no cambia. \texttt{v2-electronica} usa todos (158 filtros, 48
+distorsiones, ruido). Una versión no se sobrescribe nunca (mensaje 29). \textbf{Decidido (mensaje 57): «Es solo crear una nueva versión».} El
+cálculo por muestras se erradica del todo; la v2 queda congelada como texto (y su WAV, si existe, como registro), y se crea una versión nueva
+(v3, con \texttt{tools/versiones.py nueva}) con los bloques continuos. Como la v2 ya no podrá sonar igual con el núcleo nuevo, al erradicar se
+anota en \texttt{versiones.lista} y en \texttt{docs/10} que la v2 se oyó con el motor por muestras, hoy retirado.
+
+\section{Diseño del modulador}
+\subsection*{4.1 Entrada: punto, promedio o promedio de orden $k$}
+Sea $T=1/f_s$ la duración de un bit y $x(t)$ la función del \texttt{.nava}. Para el bit $n$ la entrada del lazo es
+\[u_n=\int x(\tau)\,K_k(t_n-\tau)\,d\tau ,\]
+donde $K_k$ es el núcleo de orden $k$: $K_1$ es el promedio sobre el intervalo del bit (rectángulo de ancho $T$ y área 1); $K_k$ es $K_1$
+convolucionado $k$ veces consigo mismo (ancho $kT$, polinómico por tramos). Su respuesta en frecuencia es $\mathrm{sinc}^k(fT)$:
+\begin{itemize}
+  \item cerca de los múltiplos de $f_s$ tiene ceros de orden $k$: un componente en $f_s\pm20$~kHz, que muestreando se replegaría a la banda de audio,
+        queda atenuado $k\times43$~dB en DSD64, $k\times49$ en DSD128, $k\times55$ en DSD256 y $k\times61$ en DSD512 (\emph{teórico});
+  \item en la banda de audio la caída es mínima ($-0{,}0007\,k$~dB a 20~kHz en DSD64) y, para los componentes senoidales conocidos, se compensa
+        exactamente porque se conoce su frecuencia.
+\end{itemize}
+Clases de función:
+\begin{itemize}
+  \item \textbf{Clase A, limitada en banda por construcción} (sumas de senos, envolventes): no hay nada sobre $f_s/2$. El punto ya es exacto; el
+        promedio de orden $k$ sale en forma cerrada (la integral de $e^{i\omega t}$ por un polinomio por tramos es analítica). El promedio aquí no
+        mejora la calidad; se usa igual para que el camino sea único y verificable.
+  \item \textbf{Clase B, banda infinita} (distorsión, recorte duro): aquí el núcleo es lo que impide el replegado. Cuadratura de Gauss--Legendre
+        por subintervalo, con $m$ y $2m$ nodos para estimar el error, subdividiendo hasta la tolerancia declarada; partir en los quiebres.
+\end{itemize}
+
+\subsection*{4.2 El lazo: forma de realimentación del error}
+Se diseña $H(z)=B(z)/A(z)$ (ambos mónicos en $z^{-1}$, orden $L$) como en \texttt{teoria\_ntf.py}. Se quiere $y=u+He$ con $y_n\in\{\pm1\}$. Con
+$w_n=u_n+s_n$, $y_n=\mathrm{signo}(w_n)$, $e_n=y_n-w_n$ y
+\[s_n=\sum_{k=1}^{L}(b_k-a_k)\,e_{n-k}-\sum_{k=1}^{L}a_k\,s_{n-k},\]
+resulta $A\,s=(B-A)\,e$, es decir $s=(H-1)e$ y $y=u+He$: la señal pasa intacta y el error sale con la forma $H$. $H-1$ es estrictamente causal
+porque $b_0=a_0=1$. Ventaja: el lazo implementa \emph{exactamente} la función diseñada, y se verifica comparando el espectro medido del error con
+$|H|^2$.
+
+\textbf{Riesgo numérico}: a tasas altas los polos están muy cerca de $z=1$ y la forma directa con coeficientes expandidos pierde precisión. Primero
+en \texttt{double}; si el espectro medido se aparta de $|H|^2$ en DSD512 o DSD1024, pasar a secciones de segundo orden en cascada o a aritmética
+doble-doble. No se elige a ciegas: se mide.
+
+\textbf{Estabilidad}: se vigila $|s_n|$; si supera un umbral (a calibrar, por ejemplo 20 veces su valor típico) el lazo se considera inestable. Nunca
+se reinicia en silencio: se informa el instante y el nivel, y la exportación se detiene o baja su ganancia constante, declarada y reversible
+(política de picos del mensaje 39).
+
+\subsection*{4.3 Mirar hacia adelante (búsqueda en árbol podado)}
+Derivación propia: en el instante $n$ hay dos opciones de bit; cada una lleva a un estado distinto del lazo. Se mantienen los $M$ mejores
+\emph{caminos} (secuencias de bits candidatas) según un costo acumulado, se extiende cada uno con $\pm1$, se recalcula el costo y se vuelven a
+podar a $M$. Cuando todos los caminos supervivientes comparten el bit de hace $D$ pasos, ese bit se emite. Costo propuesto: la suma de $w_n^2$
+(lo lejos que el lazo está de poder decidir con holgura), que castiga los caminos que se acercan a la inestabilidad. Parámetros $M$ (8 a 64) y
+$D$ (16 a 256). Sin búsqueda ($M=1$) se recupera exactamente el lazo de 4.2: eso es una prueba obligatoria. Coste $\propto M$; en exportación
+no importa la prisa, pero se informa la razón de tiempo.
+
+\section{Etapas}
+\begin{longtable}{@{}p{1.1cm}p{5.2cm}p{9.3cm}@{}}
+\textbf{Etapa} & \textbf{Qué} & \textbf{Entregable y criterio}\\\hline
+E0 & Modelo teórico. & \textbf{Hecho}: \texttt{tools/modulador/teoria\_ntf.py} y la tabla de la sección 2.\\
+E1 & Banco de medición en Python estándar: FFT propia (radix 2 iterativa sobre \texttt{complex}), ventana de suma de cosenos de lóbulos bajos,
+promedio de segmentos, cálculo de ruido por bandas, densidad, cruce con el ruido térmico, tonos espurios. &
+\texttt{tools/modulador/medir.py}. Se valida antes de usarlo: (1) un seno puro de amplitud conocida da su nivel con error $<0{,}01$~dB; (2) ruido
+generado con varianza conocida (generador congruencial propio) da su nivel con error $<0{,}5$~dB; (3) suelo numérico de la propia FFT bajo
+$-250$~dB. Sin validación, nada de E2 cuenta como medido.\\
+E2 & Modulador de referencia (4.2) con entrada por punto. Órdenes 5, 7, 9; ceros en continua y optimizados; DSD64 a DSD512. &
+\texttt{tools/modulador/modular.py}. Medir: ruido en 0--20k, 20--50k, 50--100k; banda limpia; nivel máximo estable (barrido de amplitud de un seno
+de 1~kHz de 0,30 a 0,95 en pasos de 0,05 hasta inestabilidad o caída de 3~dB en la relación señal--ruido); tonos espurios con entrada nula y con
+corrientes continuas pequeñas (0,001 a 0,1). Comparar con E0: diferencias de más de 3~dB se explican, no se esconden. Duraciones: al menos
+$2^{20}$ bits por medida; en DSD512 puede tardar minutos en Python: aceptable.\\
+E3 & Entrada de integral exacta (4.1), $k=1,2,3$. &
+Prueba de replegado: una componente en $f_s-10$~kHz (y una sierra distorsionada con \texttt{tanh}) medida en la banda de audio con punto frente a
+$k=1,2,3$. Esperado (teórico): 43~dB más de rechazo por cada $k$ en DSD64. Confirmar que en clase A el punto y el promedio coinciden en la banda
+(tras compensar la caída conocida).\\
+E4 & Búsqueda hacia adelante (4.3). &
+Con $M=1$ los bits son idénticos a E2 (prueba exacta, bit a bit). Medir cuánto sube el nivel máximo estable y cuánto baja el ruido en banda para
+$M\in\{8,32\}$, $D\in\{32,128\}$, y el coste de tiempo. La literatura dice que sube el techo: \textbf{aquí aún no está medido}.\\
+R & Erradicación del cálculo por muestras (sección 3). & \textbf{Dirección decidida por el autor} (mensajes 56 y 57: erradicar, todo continuo,
+versión nueva). Antes de escribir código, Sonnet presenta al autor el diseño concreto (cambios en \texttt{docs/10} y en el formato) y espera su
+visto bueno, como pide \texttt{CLAUDE.md}. Cambia el formato
+(nueva versión de \texttt{.nava} o de su semántica), el diseño en \texttt{docs/10} y el núcleo C++ con sus pruebas. Criterio: para cada bloque, dos
+exportaciones a tasas distintas coinciden entre sí, en la banda común, hasta la tolerancia declarada.\\
+E5 & Paso al núcleo C++ (oráculo CPU) y escritor DSF/DFF. & \textbf{Requiere visto bueno del autor.} Pruebas en \texttt{ctest} que reproducen bit a bit
+el Python de E2 a E4 con las mismas entradas; Matrix\_Player abre el archivo (hito M6 de \texttt{docs/12}).\\
+E6 & Llevar el modulador a \texttt{vk\_compute}. & Hito M7: un canal por hilo, el tiempo en serie; razón $\geq1{:}1$ en DSD64. La búsqueda de 4.3 es la
+parte paralelizable (los $M$ caminos).\\
+\end{longtable}
+
+\section{Lo que no se puede medir con software}
+\begin{itemize}
+  \item Si el conversor del autor pasa el DSD directo a su filtro analógico o lo vuelve a modular por dentro: depende del modelo; se documenta
+        el modelo y lo que diga su hoja de datos.
+  \item Inestabilidad del reloj, filtro analógico, amplificador, bocinas y sala.
+  \item La prueba final es la del autor: escucha A/B con nivel igualado en su equipo.
+\end{itemize}
+
+\section{Lo que queda para después (no ahora)}
+El autor quiere, más adelante, un reproductor que en tiempo real tome el \texttt{.nava} y genere el sonido perfecto, y la ``pieza de metal'' (un
+conversor que module él mismo desde la función, sin chip que remodule). Mensaje 55: ``no hay que darle tantas vueltas; con lo que existe, hay
+que exprimirlo al máximo''. Está anotado en \texttt{docs/03}; no distrae de E1 a E4.
+
+\end{document}

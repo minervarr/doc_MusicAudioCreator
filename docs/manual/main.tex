@@ -1,0 +1,30 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\DocumentMetadata{lang=en, pdfstandard=ua-2, tagging=on}
+\documentclass[mode=long,lang=en]{apa7x}
+\addbibresource{refs.bib}
+
+% Preamble: title page data. The class prints it with \maketitle.
+\title{musicAudioCreator and the nava Program: A Manual}
+\author{Nerio}
+\affiliation{Independent project}
+\documenttype{Technical Manual}
+\submissionnote{Program version 0.1.0}
+\duedate{2026-12-19}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+musicAudioCreator is a from-scratch system for creating electronic music in which a piece is a continuous mathematical function of time, stored in a text file with the extension \texttt{.nava}. The command-line program \texttt{nava} samples that function into audio files of any precision: integer or floating-point PCM at any rate, and native one-bit DSD in the DSF and DSDIFF containers. Every exported number is computed by a faithful reference method with certified rounding, and the work can be split across computers and joined with identical bits. This manual explains what the program is, how to install and use it, how it is built, its command-line and file interfaces, how to build and test it, and what changed.
+\end{abstract}
+\tableofcontents
+\listoftables
+
+\include{chapters/01-introduction}
+\include{chapters/02-using}
+\include{chapters/03-architecture}
+\include{chapters/04-reference}
+\include{chapters/05-build-test}
+\include{chapters/06-changelog}
+
+\printreferences
+\end{document}

@@ -1,0 +1,35 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Building and Testing}\label{chap:build}
+
+\section{Requirements}
+
+A C++23 compiler, CMake 3.22 or newer and Ninja. There are no other dependencies.
+
+\section{Build}
+
+Use the release build for real work, because the faithful references are heavy:
+
+\begin{verbatim}
+cmake --preset linux-release
+ninja -C build/linux_release nava
+\end{verbatim}
+
+\section{Tests}
+
+\begin{verbatim}
+ninja -C build/linux_release check
+\end{verbatim}
+
+The target \texttt{check} runs eighteen plain \texttt{assert} programs: \texttt{muro} (the wall between the precise and the preview paths), \texttt{smoke}, \texttt{rational}, \texttt{parser}, \texttt{render}, \texttt{c\_api}, \texttt{examples}, \texttt{synth}, \texttt{dsd}, \texttt{precision}, \texttt{pcm\_precise}, \texttt{synth\_dd}, \texttt{reference}, \texttt{reference\_pcm}, \texttt{sha256}, \texttt{brava}, \texttt{fmath} and \texttt{comunidad}. Four of them (\texttt{brava}, \texttt{comunidad}, \texttt{dsd} and \texttt{reference\_pcm}) are heavy: in a debug build they can take longer than a minute on a loaded machine, so run them in the release build. Independent oracles written in Python (\texttt{tools/oraculo\_referencia.py}, \texttt{tools/oraculo\_sintesis.py}) check the references at high precision.
+
+\section{Package}
+
+\begin{verbatim}
+python3 -I tools/empaquetar.py
+\end{verbatim}
+
+creates \texttt{dist/nava-VERSION-linux-x86\_64.tar.zst} and its SHA-256.
+
+\section{Documentation}
+
+The project documents in \texttt{docs/} are Spanish \texttt{.tex} files and the project log. This English manual is built with \texttt{cd docs/manual \&\& latexmk}; the \texttt{build/} folder is ignored by git.

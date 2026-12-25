@@ -1,0 +1,59 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Command and File Reference}
+
+\section{The Command Line}
+
+Table~\ref{tab:cmds} lists every command; the program prints the full option text (in Spanish) when it is run with no arguments.
+
+\begin{apatable}{Commands of nava}{tab:cmds}
+  \begin{tabular}{@{}p{4.2cm}p{9.6cm}@{}}\toprule
+    \stubhead{Command} & Purpose \\ \midrule
+    \texttt{info FILE.nava|FILE.wav} & Reports the contents of a piece; for a WAV, whether it is a marked preview (SIN PRECISION). \\
+    \texttt{renderizar FILE.nava -{}-sin-precision [-{}-tasa HZ] -o OUT.wav} & Preview for listening soon, not an export: 24-bit WAV, \texttt{.sin-precision} in the name and a LIST/INFO mark inside; constant declared gain if a sample exceeds full scale. \texttt{render} is its old name. \\
+    \texttt{renderizar FILE.nava -{}-con-precision -o BASE ...} & The same as \texttt{exportar}. \\
+    \texttt{exportar FILE.nava -o BASE ...} & Faithful export. Options: \texttt{-{}-dsd N} (repeatable), \texttt{-{}-pcm BITS@HZ} (BITS is an integer width from 1 to 64, or \texttt{f32} or \texttt{f64}; repeatable), \texttt{-{}-dxd} (32-bit float at 352\,800 Hz), \texttt{-{}-dff} (also write DSDIFF with the same bits), \texttt{-{}-dither si|no}, \texttt{-{}-nucleo-dsd K}, \texttt{-{}-orden N}, \texttt{-{}-hinf X}, \texttt{-{}-banda-ceros HZ}, \texttt{-{}-long-double}, \texttt{-{}-hilos N}, \texttt{-{}-brava FILES}, \texttt{-{}-guardar-brava}. \\
+    \texttt{brava FILE.nava -o BASE ...} & Computes only the certified values (the slow part) into \texttt{.brava} files; \texttt{-{}-parte K/N} computes part K of N. \\
+    \texttt{info FILE.brava} & Shows piece, rate, range and chunks done, and verifies each chunk with SHA-256. \\
+    \texttt{verificar FILE.nava A.brava...} & Recomputes a random sample (2\,\% by default) and compares bytes. \\
+    \texttt{coordinar FILE.nava -o BASE ... -{}-partes N} & Shares a calculation among computers; also \texttt{-{}-copias C}, \texttt{-{}-verificar P}, \texttt{-{}-puerto P}. \\
+    \texttt{ayudar ADDRESS[:PORT]} & Lends this computer to a coordinator; also \texttt{-{}-nombre}, \texttt{-{}-hilos}, \texttt{-{}-carpeta}. \\
+    \texttt{volcar} & Writes raw loop data for measurement (a developer tool). \\ \bottomrule
+  \end{tabular}
+\end{apatable}
+
+\section{The .nava Text Format}
+
+The first line is \texttt{NAVA 0} or \texttt{NAVA 1}. A line beginning with \texttt{\#} is a comment. The line \texttt{unidad} sets the time unit as an exact fraction of a second. Each \texttt{tono} line gives \texttt{inicio} (start), \texttt{duracion}, \texttt{frecuencia}, \texttt{volumen} (dB), \texttt{posicion} (stereo position) and an \texttt{envolvente}. Version 1 adds the continuous synthesis words \texttt{onda}, \texttt{unison}, \texttt{desafinacion}, \texttt{sub}, \texttt{filtro}, \texttt{corte}, \texttt{resonancia}, \texttt{curva} and \texttt{lfo}. The complete grammar is in \texttt{docs/10\_diseno\_sintesis.tex} and \texttt{docs/20\_sintesis\_continua.tex}; the rejected constructs and the reasons are in \texttt{docs/18}.
+
+\begin{verbatim}
+NAVA 0
+tono inicio=0 duracion=3 frecuencia=440 volumen=-12 posicion=0
+     envolvente=1/20,0,1,1/10
+\end{verbatim}
+
+\subsection{Digital Instruments}
+
+A \texttt{NAVA 1} file may also use four digital instruments (\texttt{docs/26}, \texttt{docs/28}). They are not simulations: they have perfect
+harmonics, any pitch and infinite series in closed form.
+\begin{itemize}
+  \item \texttt{organo}: \texttt{registros=kind:feet[:dB[>dB][:brightness]]}, where the kind is flauta, tapada, principal or
+        lengueta, at any rational footage. The \texttt{expresion} lines are the swell box of every organ in the file: one continuous line (the first level before the first stretch, the last level after the last one, straight lines across gaps); stretches that touch must meet at the same level. Only \texttt{inicio}, \texttt{duracion} and \texttt{fin} follow \texttt{unidad}; attack, release, ramps, glide, decay and damper are in seconds.
+  \item \texttt{piano}: \texttt{fuerza} (strike strength), \texttt{caida} (decay time, never infinite) and \texttt{apagado}
+        (damper). The \texttt{pedal} lines are \texttt{tipo=derecho|tonal|suave}, with \texttt{subida}/\texttt{bajada} ramps, a
+        \texttt{profundidad} from 0 to 1 and an optional \texttt{desde}/\texttt{hasta} pitch range.
+  \item \texttt{viola}: the ideal bowed string, with \texttt{presion} and \texttt{arco} (each \texttt{a} or \texttt{a>b}),
+        \texttt{vibrato}, \texttt{ligado} with \texttt{desde}, and \texttt{tipo} as a label only.
+  \item \texttt{sinte}: the ideal oscillator (not a simulated analogue synthesizer): \texttt{onda=sierra|pulso|cuadrada|seno},
+        \texttt{ancho} (pulse width, \texttt{a} or \texttt{a>b}), \texttt{brillo} (the closed-form ``filter, 0 to 0.98, with
+        \texttt{brillo\_tiempo}), \texttt{voces}/\texttt{desafinar}/\texttt{abrir} (unison), \texttt{sub} (a sine one octave down,
+        in dB), \texttt{vibrato}, \texttt{ligado} with \texttt{desde}, and an ADSR (\texttt{ataque}, \texttt{caida},
+        \texttt{sostenido}, \texttt{liberacion}); attack and release must be above 0 so the amplitude never jumps.
+\end{itemize}
+
+\section{C Interface}
+
+\texttt{include/nava/nava\_c.h} lets a C++17 host render a document: \texttt{nava\_open}, \texttt{nava\_duration\_frames}, \texttt{nava\_render} (interleaved stereo doubles) and \texttt{nava\_close}.
+
+\section{Output Files}
+
+DSD is written as DSF (and DSDIFF with \texttt{-{}-dff}); PCM as WAV in any integer width or in 32- or 64-bit float. A file that is the result of a long calculation also leaves an export report with the quality reached and a SHA-256 fingerprint.

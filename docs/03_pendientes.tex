@@ -1,0 +1,203 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\geometry{margin=2.5cm}
+
+\title{Pendientes a futuro --- musicAudioCreator}
+\author{Sesi\'on del 2026-12-16}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{C\'omo usar esta lista}
+Aqu\'i va todo lo que el autor quiere \emph{a futuro} pero que no debe
+distraer del objetivo actual: que el proyecto funcione en Linux y empezar a
+crear m\'usica de calidad infinita. Mientras algo funcione, pulirlo espera.
+Cada vez que aparezca una idea que no sea de ahora, se agrega aqu\'i.
+
+\section{Proyecto}
+\begin{itemize}
+  \item \textbf{Multiplataforma.} Hay ganas de que funcione en Windows y
+        Linux, y tal vez en Android. Hoy solo Linux, porque es lo \'unico que
+        el autor puede probar. Dise\~nar sin cerrar la puerta (por ejemplo,
+        aislar lo que depende del sistema), pero sin trabajar en ello todav\'ia.
+  \item \textbf{Investigar si ya existe} un formato de ``audio vectorial''
+        antes de inventar la extensi\'on (por ejemplo, el est\'andar MPEG-4
+        Structured Audio, que yo recuerde, sin verificar).
+  \item \textbf{Medir el tama\~no real de la fuente infinita} con una prueba;
+        el autor no sabe si ser\'a de megas o de gigas.
+  \item \textbf{Reproductor especial} que lea la fuente y use la mejor
+        configuraci\'on que ofrezca el dispositivo (protocolo y servidor de
+        audio). Matrix\_Player ya maneja un DAC USB y puede servir de
+        referencia.
+  \item \textbf{Espacio 3D de verdad:} diferencias de tiempo entre o\'idos,
+        filtrado (HRTF), distancia y reverberaci\'on, sobre la posici\'on
+        izquierda--derecha del est\'ereo nativo.
+  \item \textbf{Afinaci\'on:} temperamento igual (frecuencias irracionales)
+        contra afinaci\'on justa (fracciones exactas); y una capa de nombres de
+        nota (``re4'') encima del formato, que es f\'isico.
+  \item \textbf{Reinterpretar} m\'as piezas, una vez hecha la del
+        \emph{Lacrimosa}.
+  \item \textbf{Versi\'on de lanzamiento} pensada para distintos tipos de uso.
+  \item \textbf{Grabaciones de audio.} Idea prematura: grabar y renderizar a
+        otro tipo de audio que d\'e calidad infinita, sabiendo que no ser\'a
+        fiel al original. As\'i se elimina el l\'imite del paso anal\'ogico a
+        digital. Pensarlo despu\'es.
+  \item \textbf{Voces.} Por ahora solo m\'usica electr\'onica. Si hay voces,
+        ser\'an artificiales, o sintetizadas por un programa al que se le
+        entrega voz natural ya digitalizada.
+  \item \textbf{Documento \LaTeX{} para componer.} Quiz\'a un tipo de documento
+        que ayude a la nueva forma de crear m\'usica.
+  \item \textbf{Idioma del libro:} espa\~nol, ingl\'es o ambos (pregunta
+        abierta).
+  \item \textbf{Uso de la clase \texttt{apa7x}:} el autor dar\'a los detalles.
+\end{itemize}
+
+\section{Herramienta \texttt{clangd-ready}}
+Antes se llamaba \texttt{bdc}. Est\'a en
+\texttt{/home/nerio/code/minervarr/clangdReady} y enlazada en
+\texttt{\textasciitilde/.local/bin}. Por ahora basta con que funcione.
+\begin{itemize}
+  \item Subirla a un repositorio (hoy no est\'a en ninguno).
+  \item Usarla con \texttt{--workspace} limitado a este proyecto, para que no
+        recorra los otros proyectos.
+  \item Cambiar los nombres internos que a\'un dicen \texttt{bdc}:
+        \texttt{.cache/bdc}, \texttt{.bdc-tmp} y un docstring. Se dejaron para
+        no romper enlaces existentes.
+  \item Pulir detalles y agregar pruebas.
+  \item Que tambi\'en funcione en Windows y Android.
+\end{itemize}
+
+\section{Flujo de trabajo del c\'odigo}
+\begin{itemize}
+  \item Al crear el primer \texttt{CMakeLists.txt}: usar Ninja y activar
+        \texttt{CMAKE\_EXPORT\_COMPILE\_COMMANDS}, y luego ejecutar
+        \texttt{clangd-ready ensure} para evitar falsos positivos de clangd.
+  \item Escribir un documento \texttt{.tex} que explique ese flujo, incluido
+        \texttt{clangd-ready diagnose <archivo>}.
+  \item Depuraci\'on, mensajes de error y servidores de lenguaje: el autor los
+        mejorar\'a \'el mismo m\'as adelante.
+\end{itemize}
+
+\section{S\'intesis y versiones (mensajes 28 a 31)}
+\begin{itemize}
+  \item \textbf{Etapa 2 de la s\'intesis} (no hecha): reverb, eco y coro en el bus; \emph{sidechain};
+        reducci\'on de bits; dispersi\'on est\'ereo de las copias de \emph{unison}; afinaci\'on justa.
+  \item \textbf{Cach\'e de tonos con estado} (filtro, vibrato): hoy se recalculan desde el inicio en cada tramo;
+        a\~nadir una cach\'e que no cambie el resultado si hay tonos muy largos.
+  \item Licencia de musicAudioCreator: \textbf{AGPLv3, decidida en el mensaje 40} (\texttt{LICENSE} creado). Falta, si el autor quiere, etiquetar cada fuente con SPDX \texttt{AGPL-3.0-only}.
+  \item \textbf{Prueba A/B en M6} (mensaje 46): mismo DAC, mismos aud\'ifonos, misma pieza, en coma flotante/DXD y en DSD nativo, \textbf{con el nivel igualado} (DSD baja por su ganancia constante y eso sesgar\'ia la escucha). Lo que se mide y se escucha decide; no se afirma de antemano que uno suene mejor. Ojo con DoP: exige ruta sin mezcla ni volumen del sistema (bit-perfect).
+  \item \textbf{Investigar el mejor modulador propio} (mensaje 45; hito M6): no existe el modulador perfecto de 1 bit (el error se puede mover de frecuencia, no eliminar; m\'as reducci\'on en banda cuesta m\'as ruido ultras\'onico y menos amplitud estable), pero s\'i el mejor medido. Ventaja propia: la fuente es una funci\'on exacta y conocida, as\'i que se puede mirar hacia adelante y elegir los bits que minimizan el error en banda; se calcula por adelantado, sin tiempo real. Entregable: banco de pruebas que mide ruido en banda, amplitud estable, tonos fantasma y ruido ultras\'onico, y compara dise\~nos propios.
+  \item \textbf{Valor de DSD en duda (mensaje 42)}: al entender que DSD tiene techo y margen de estabilidad, el autor prefiere casi el PCM de coma flotante. Correcci\'on del autor (mensaje 48): el m\'aster es el \texttt{.nava}, no el WAV ni el DXD; todo lo dem\'as es exportaci\'on. Se retira la recomendaci\'on de bajar DSD a opcional: sigue como criterio de lanzamiento (principio rector) y M6 mide cu\'anto cuesta en amplitud y ruido.
+  \item \textbf{DSD: banda y picos}: el autor pidi\'o m\'as explicaci\'on (mensaje 40) antes de dar por cerrada la pol\'itica; los n\'umeros salen de medir en M6.
+  \item \textbf{Editor gr\'afico con vista previa por niveles} (mensaje 39): borrador en CPU, media, alta y real en GPU; planificar aparte (\texttt{docs/12}).
+  \item \textbf{Criterio de lanzamiento (mensaje 36)}: sin exportaci\'on f32/f64 y DXD, DSD nativo y camino robusto al dispositivo no hay versi\'on de lanzamiento (\texttt{docs/11}).
+  \item \textbf{Motor de audio} (solo con permiso del autor): conversi\'on robusta al dispositivo (S32/S24/S16, DSD nativo o DoP), remuestreo con rechazo $\ge144$~dB, \emph{dither} opcional y pol\'itica de desbordamiento configurable.
+  \item \textbf{DSD nativo con GPU (Vulkan)}: plan y hitos M0 a M8 en \texttt{docs/12}; DSD jam\'as desde DXD (mensaje 37); manual con advertencias en \texttt{docs/13}.
+  \item \textbf{Exportaci\'on a DSD} con modulador sigma-delta propio desde un m\'aster de alta tasa (hito H6); usar la familia de 44,1~kHz. Pliegue de un seno con serie de Bessel exacta (futuro).
+  \item \textbf{Seguimiento de tecla del filtro} (el corte sigue la altura de la nota), ganancia autom\'atica de la resonancia, distorsi\'on asim\'etrica, \emph{lfo} con retardo y envolventes exponenciales: carencias de \texttt{synth.cc} listadas en \texttt{docs/10}.
+  \item \textbf{Instrumentos con nombre} (aprobado en el mensaje 33): definici\'on \'unica, instrumentos derivados y librer\'ias importables; dise\~no en \texttt{docs/14}. Pregunta abierta: carpeta \texttt{instrumentos/} del proyecto o librer\'ias propias de cada pieza.
+  \item \textbf{Versi\'on 3} de la reinterpretaci\'on seg\'un lo que el autor oiga en la v2 (suciedad, brillo, movimiento, espacio).
+  \item \textbf{Crescendo del comp\'as 7}: el valor (+6~dB, +1,5 octavas de filtro) es provisional; el original no marca el punto de llegada.
+  \item \textbf{B3 del tenor, comp\'as 6}: \'unica nota dudosa de la lectura de Andr\'e (en rojo en el MusicXML).
+  \item \textbf{Cuatro pautas en blanco} de la edici\'on: conservadas; si alguna vez se descubre qu\'e se previ\'o all\'i, anotarlo.
+\end{itemize}
+
+\section{Distribuci\'on del m\'aster infinito (mensajes 52 a 56)}
+\begin{itemize}
+  \item \textbf{Reproductor en tiempo real del \texttt{.nava}} que genere el sonido ``perfecto'' directamente desde la funci\'on (mensaje 55: ``habr\'ia que pensarlo c\'omo''). No ahora: primero exprimir lo que existe (DSD nativo, \texttt{docs/16}).
+  \item \textbf{La ``pieza de metal''}: un conversor que reciba el \texttt{.nava} y module \'el mismo con la integral exacta, sin chip que vuelva a modular. Idea de \texttt{docs/15}; prototipo te\'orico m\'as adelante.
+  \item \textbf{Método de exportaci\'on alineado con la filosof\'ia} (mensaje 66): el DSD de 0--20~kHz es provisional, no final. Buscar o crear uno que represente todas las frecuencias sin esconder ruido. Candidatos en \texttt{docs/17}, secci\'on 10 (la numeraci\'on de esa secci\'on sigue a la 8 y la 9).
+\end{itemize}
+
+\section{Ruido y bloques pospuestos (mensaje 71)}
+\begin{itemize}
+  \item \textbf{Ruido continuo}: el autor pide ayuda para crearlo, \emph{despu\'es} de los cimientos. Candidatos a estudiar: proceso estoc\'astico con semilla definido como serie infinita evaluada con tolerancia declarada; ruido como integral de un proceso (movimiento browniano); densidad espectral dada. Hoy no hay ruido en el programa.
+  \item \textbf{Efectos nuevos} (color, saturaci\'on, etc.): solo si pasan la prueba de concepci\'on de \texttt{docs/11}.
+\end{itemize}
+
+\section{Precisi\'on sin techo (mensaje 76)}
+\begin{itemize}
+  \item \textbf{Evaluador gen\'erico en el tipo de n\'umero}: el n\'ucleo se escribe con la precisi\'on como par\'ametro. Escalera: \texttt{double} (53 bits), \texttt{long double} (64), doble-doble propio (unos 106) y n\'umero de precisi\'on arbitraria propio (seno por serie con reducci\'on exacta de la fase racional). Sin librer\'ias externas. \textbf{Hecho en la fase 4:} doble-doble conectado al PCM de m\'as de 53 bits para tonos cl\'asicos con n\'ucleo 0 (\texttt{Sampler::eval\_precise}); y, con el mensaje 83, tambi\'en la s\'intesis continua. \emph{Pendiente:} n\'ucleo mayor que 0 en doble-doble.
+  \item \textbf{Exportaci\'on de 64 bits o m\'as}: enteros de 32/64 bits y flotantes de 32/64 bits existen en WAV; m\'as all\'a hace falta un contenedor propio (o entregar el propio \texttt{.nava}, que es el m\'aster).
+\end{itemize}
+
+
+\section*{Pendiente de velocidad (fase 4, 2026-12-17)}
+\begin{itemize}
+  \item \textbf{DSD128 y m\'as r\'apido que la m\'usica:} hoy 69,7~s para 39,8~s con \texttt{--gpu}. La CPU (preparar registros y tablas, $\approx$540~ns por registro) es el cuello, no la GPU: mover esa preparaci\'on a la GPU (fase y tablas) o aceptar el aviso. Detalle en \texttt{docs/18}.
+  \item \textbf{Nivel r\'apido de la GPU} (\texttt{--gpu-rapido}) existe pero no se recomienda; decidir si se conserva o se retira.
+\end{itemize}
+
+\section*{Pendiente del \texttt{.brava} (2026-12-19, mensajes 101--103, \texttt{docs/24})}
+Las etapas B1, B2, O y C est\'an hechas (mensaje 103: ``Terminar todas las etapas''). Queda:
+\begin{itemize}
+  \item \textbf{Comprobaci\'on larga} (solo con permiso del autor; unas 3~h, menos tras la etapa O): v1 DSD64 entera con el
+  programa nuevo, en dos partes unidas, debe dar \texttt{ee40d52e\ldots}. Las 6 partes de muestra ya dieron bytes iguales.
+  \item \textbf{Ayuda de fuera de casa sin abrir el router:} necesitar\'ia un servicio en internet (un punto de encuentro);
+  no se hace sin que el autor lo pida.
+  \item \textbf{Conexi\'on cifrada} entre coordinador y ayudantes: hoy no lleva secretos, pero la pieza no es privada
+  mientras se coordina. Habr\'ia que escribir el cifrado propio (sin bibliotecas); se hace solo si el autor lo pide.
+  \item \textbf{Una optimizaci\'on de mismos bits m\'as grande} (convoluci\'on r\'apida, precisi\'on a demanda): rechazadas
+  hoy porque no garantizan los mismos bytes en los valores que no se pueden certificar (\texttt{docs/24}, etapa O). Se
+  reconsideran solo si se encuentra una forma que d\'e los mismos bits siempre.
+\end{itemize}
+\section*{Ideas del 2026-12-19 (mensajes 110--111)}
+\begin{itemize}
+\item Comando \texttt{nava auditar} (recalcular un archivo terminado): \textbf{descartado} por el autor y Claude; costar\'ia casi lo mismo que exportar.
+\item Si alg\'un d\'ia hace falta: verificaci\'on al azar autom\'atica (p.\,ej. 2\,\%) al unir con \texttt{nava exportar --brava} partes hechas en otras computadoras (hoy es manual con \texttt{nava verificar}; \texttt{nava coordinar --verificar} ya la hace).
+\item Opci\'on de bits en la vista previa (hoy siempre 24 bits; el CD es 16).
+\item Revisi\'on minuciosa del camino preciso (que dentro de lo preciso no haya un paso sin cota) junto con la revisi\'on de los cambios del autor (commits \texttt{c4909b1}, \texttt{ba717c6}): ofrecida, pendiente.
+\end{itemize}
+
+\section*{Instrumentos digitales (mensajes 113--127, 2026-12-20; \texttt{docs/26})}
+\begin{itemize}
+  \item \textbf{Hecho:} \'organo, piano y viola digitales (\texttt{instrumentos/}). La pregunta de los ``instrumentos con nombre''
+        (carpeta com\'un o por pieza) qued\'o respondida por el autor: una carpeta com\'un, con cada instrumento por separado (msg 113).
+  \item \textbf{Coro} (esbozado en \texttt{docs/26}): vocales por formantes, despu\'es palabras. Las consonantes piden el ruido
+        continuo, que sigue pospuesto.
+  \item \textbf{Guitarra el\'ectrica digital} (esbozada): cuerda pulsada con pastilla, limpia (la distorsi\'on est\'a erradicada).
+  \item \textbf{Instrumentos con nombre}: varias instancias (dos \'organos con cajas expresivas distintas, dos pianos con pedales distintos).
+  \item \textbf{Exportar con precisi\'on las piezas enteras v4 y v5}: horas. El autor lo deja para una noche (msg 127).
+  \item Un instrumento \emph{simulado}, si alg\'un d\'ia se quiere, ser\'a otro instrumento aparte (msg 123).
+\end{itemize}
+
+\section*{El coro desde un micr\'ofono (mensaje 131, 2026-12-20; POSPUESTO)}
+El autor pospone el coro, porque hecho a la ligera no cumple su filosof\'ia, y adelanta c\'omo lo quiere:
+\begin{itemize}
+  \item \textbf{Un programa intermedio} que escuche el micr\'ofono (la voz del autor o lo que se grabe) y la
+        \emph{interprete}. Con lo que tenemos, crea una recreaci\'on \textbf{digital pura y de calidad infinita}: una
+        funci\'on continua, no una copia de las muestras.
+  \item \textbf{El reto:} la cadena micr\'ofono, interfaz y conversi\'on anal\'ogico-digital est\'a limitada por naturaleza
+        (rango, ruido, carencias). La idea no es copiar esos l\'imites ni simular la cadena, sino leer lo que se quiso
+        decir y escribirlo como funci\'on.
+  \item \textbf{Despu\'es:} con eso, reproducir vocales y consonantes sin micr\'ofono, que es lo que necesita el coro de
+        la Lacrimosa.
+  \item Sigue pendiente el ruido continuo sin techo de banda (msgs 71 y 75), que har\'a falta para las consonantes.
+\end{itemize}
+
+\section*{Transcribir y rehacer m\'usica ajena (mensajes 132--138, 2026-12-20; LABORATORIO)}
+\begin{itemize}
+  \item \textbf{Instrumento digital de percusi\'on:} Sad Eyes se rehizo sin bater\'ia porque no hay ninguno; el pedal del \'organo
+        en corcheas lleva el pulso mientras tanto. Debe ser continuo y sin techo de banda, como los dem\'as (msg 75); los golpes
+        con ruido esperan al ruido continuo.
+  \item \textbf{MuScriptor grande} (el transcriptor de mayor potencial): preparado en \texttt{laboratorio/transcripcion/procesar.sh};
+        espera que el autor acepte su licencia con su cuenta de Hugging Face (bloqueo en \texttt{docs/01}).
+  \item \textbf{Siguientes ideas del arreglo} \texttt{mozart\_digital.py}: lo que el autor diga al escucharlo (capas que gustan o
+        estorban).
+\end{itemize}
+
+\section*{Viola: un arco que cruce notas (segunda revisi\'on de docs/26, 2026-12-20)}
+Hoy \texttt{ligado} es un portamento y cada nota empieza su fase en 0. Pendiente: un arco \'unico que atraviese varias notas
+sin reiniciar la fase, y presi\'on y velocidad de arco con curvas libres (no solo una recta por nota).
+
+\section*{Instrumentos para Crystal Castles (mensaje 144, 2026-12-20; PROPUESTA)}
+En \texttt{docs/27\_crystal\_castles/instrumentos\_necesarios.tex}: \texttt{sinte}, \texttt{golpe}, \texttt{ruido} (el pendiente del
+ruido continuo), \texttt{espacio} y \texttt{voz}. Esperan la decisi\'on del autor. \textbf{\texttt{sinte} HECHO} (msg 145, \texttt{docs/28});
+su resonancia cabe en forma cerrada y queda para despu\'es. La voz, m\'as adelante (msg 145).
+
+\end{document}

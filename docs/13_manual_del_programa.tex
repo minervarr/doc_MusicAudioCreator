@@ -1,0 +1,225 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fancyvrb}
+\geometry{margin=2.2cm}
+\title{Manual del programa\\\large musicAudioCreator}
+\date{Esqueleto iniciado el 2026-12-16; se completa en el hito M8 de \texttt{docs/12}}
+\begin{document}\maketitle
+
+\section*{Estado de este manual}
+Esqueleto. Por orden del autor (mensaje 37) lleva desde ya las \emph{advertencias de calidad}, para que
+cualquier persona sepa qué obtiene y qué puede mejorar. El resto se escribe a medida que existe cada función.
+
+\section{Qué es}
+Un programa para crear música electrónica cuyo archivo fuente (\texttt{.nava}) describe la música como una \emph{función continua del tiempo}.
+Lo que se exporta (WAV, DXD, DSD) es una \emph{muestra} de esa función en la mejor calidad que el formato elegido soporte
+(principio rector, \texttt{docs/11}).
+
+\section{Advertencias de calidad (lectura obligatoria)}
+\subsection*{Su equipo decide la calidad que alcanza}
+El programa calcula con la tarjeta gráfica (Vulkan). Una tarjeta de consumo corresponde a un sistema de audio de consumo. Eso es normal; lo
+importante es saber qué obtiene. \textbf{Antes de cada exportación el programa muestra, siempre,} lo siguiente:
+\begin{itemize}
+  \item \textbf{La tarjeta elegida} y si tiene \emph{doble precisión}.
+  \item \textbf{La calidad que logrará}: precisión de la fase, rechazo de aliasing y ruido en banda, en decibelios.
+  \item \textbf{El tiempo estimado} frente a la duración de la música (razón 1:1 = un segundo de cálculo por segundo de música).
+  \item \textbf{Qué cambiar} si algo queda por debajo del máximo: otra tarjeta, otra tasa de muestreo u otro formato.
+\end{itemize}
+El programa \textbf{nunca} reduce la calidad en silencio: si no puede dar el máximo, lo dice antes de empezar.
+
+\subsection*{Cómo leer el aviso}
+\begin{longtable}{@{}p{4.4cm}p{11cm}@{}}
+\textbf{El aviso dice\ldots} & \textbf{Significa y qué hacer}\\\hline
+«Sin doble precisión» & La tarjeta no calcula con 64 bits. El programa usa una precisión menor y la declara. Para el máximo, use una tarjeta con doble
+precisión (las de escritorio y de estaciones de trabajo la tienen con más rendimiento).\\
+«Razón menor que 1:1» & El cálculo tardará más que la música. Puede esperar (el tiempo es el único límite que el proyecto acepta), bajar la tasa de exportación o usar una tarjeta más potente.\\
+«Calidad limitada por el formato» & El formato elegido no puede guardar más (por ejemplo, 24 bits cubren $-144$~dB). No es un fallo: use coma flotante o DSD si necesita más margen.\\
+\end{longtable}
+
+\subsection*{Reglas de exportación que no cambian}
+\begin{itemize}
+  \item \textbf{DSD es siempre nativo}: el programa calcula la música directamente a la tasa de DSD. \textbf{Nunca} convierte un DXD ni ningún PCM a DSD.
+  \item \textbf{Sin reducción del rango dinámico (prohibido, mensaje 68)}: el programa no normaliza, limita ni comprime la salida, ni siquiera si usted lo pide; la \'unica excepci\'on es una ganancia constante, declarada y reversible para toda la pieza (se la informa en el aviso de exportaci\'on). Un pico por encima de la escala
+        completa se conserva en los archivos de coma flotante; para un dispositivo, el motor aplica una ganancia de seguridad constante, o lo que usted configure.
+  \item \textbf{Una versión de una pieza nunca se sobrescribe}: cada cambio es una versión nueva.
+\end{itemize}
+
+\section{Picos, ganancia y datos que no se pierden}
+El programa \textbf{no elimina información}. Un pico por encima de la escala completa se guarda tal cual en los archivos de coma flotante. DSD y los dispositivos no pueden representarlo: en esos casos se aplica una \textbf{ganancia constante}
+a toda la pieza (baja el volumen; las diferencias entre partes fuertes y suaves se conservan), \emph{se le informa} de cuántos decibelios y \emph{queda guardada en el archivo} para poder deshacerla. Nunca se recorta ni se comprime sin que usted lo pida.
+
+\section{Vista previa al editar}
+Al editar escuchará de inmediato con la tecla de espacio. Niveles: \textbf{borrador} (rápido, calidad reducida, siempre en tiempo real), \textbf{media}, \textbf{alta} (puede tardar) y \textbf{real} (calidad de máster por la tarjeta gráfica).
+En los niveles altos, si el cálculo aún no está listo, la reproducción \textbf{espera con un aviso visible}; nunca suena entrecortada o corrupta.
+
+\section{Formatos de exportación (previstos)}
+\begin{longtable}{@{}p{4cm}p{11.4cm}@{}}
+WAV 32 bits flotante & Exportación por encima de DXD; guarda valores mayores que 1.\\
+WAV 64 bits flotante & El archivo de referencia: conserva todo lo que calcula el programa.\\
+DXD (352,8~kHz) & PCM a la tasa de edición de DSD; ajuste rápido.\\
+DSD nativo (\texttt{.dsf}, \texttt{.dff}) & DSD64, 128, 256 y 512, calculado directamente desde la función.\\
+\end{longtable}
+
+\subsection*{Qué ofrece cada tasa DSD (cifras teóricas, aún sin medir)}
+Usted elige la tasa; el programa no impone ninguna. En DSD el ruido propio del formato se acumula en los agudos; lo que cambia con la tasa es
+\emph{hasta dónde} el sonido queda por debajo del ruido físico de cualquier aparato (y, por tanto, sin pérdida perceptible ni medible):
+DSD64 hasta unos 20~kHz, DSD128 hasta unos 30--50~kHz, DSD256 hasta unos 90--100~kHz, DSD512 hasta unos 110--135~kHz, DSD1024 hasta unos
+250~kHz. Por encima, el filtro de su conversor debe quitar ese ruido. Estas cifras salen de un modelo (\texttt{docs/16}); el programa mostrará
+las medidas reales en el aviso antes de exportar.
+
+\textbf{La banda es de la exportaci\'on, no de la m\'usica.} El m\'aster conserva todos los arm\'onicos que su archivo declara. El PCM lleva lo que cabe bajo la mitad de su tasa, como lo dejar\'ia pasar un filtro perfecto (elegido midiendo, \texttt{docs/23}); el DSD lleva la funci\'on completa. Su m\'usica no pierde nada: otra exportaci\'on a una tasa mayor lleva m\'as.
+
+\section{Dos maneras: con precisi\'on y sin precisi\'on}
+\texttt{nava renderizar} tiene dos modos y hay que elegir uno (el programa nunca adivina):
+\begin{verbatim}
+nava renderizar pieza.nava --sin-precision --tasa 44100 -o borrador.wav
+nava renderizar pieza.nava --con-precision -o salida --pcm 24@96000
+\end{verbatim}
+\begin{description}
+  \item[\texttt{--sin-precision}] Vista previa para escuchar pronto (m\'as o menos lo que dura la m\'usica). \textbf{No es una exportaci\'on}:
+    la funci\'on le\'ida en cada instante de muestra con 53 bits, sin el pasabajos medido ni el redondeo certificado, WAV de 24 bits
+    (48000~Hz si no pide otra tasa). El archivo lleva \texttt{.sin-precision} en el nombre y la marca SIN PRECISION dentro;
+    \texttt{nava info archivo.wav} se la muestra. Si alguna muestra pasa de la escala completa, ganancia constante declarada (nunca recorta).
+  \item[\texttt{--con-precision}] La exportaci\'on fiel, cada valor certificado; es lo mismo que \texttt{nava exportar} (su abreviaci\'on).
+    Lenta a prop\'osito. Su informe dice CON PRECISION y lleva la huella SHA-256 de la pieza y de cada archivo.
+\end{description}
+\textbf{Los dos caminos nunca se mezclan.} El c\'odigo de la vista previa vive aparte y el programa \emph{no se puede compilar} si el
+camino preciso llega a usar algo de \'el (\texttt{docs/25}). Una exportaci\'on nunca tiene partes sin precisi\'on.
+
+\section{Exportar: un solo comando, cualquier calidad}
+Un archivo \texttt{.nava} se exporta a PCM o a DSD nativo con el mismo comando; elegir DSD no impide elegir PCM.
+\begin{verbatim}
+nava exportar pieza.nava -o salida --dsd 128 --pcm 24@96000 --pcm f64@192000
+\end{verbatim}
+\begin{description}
+  \item[\texttt{--dsd N}] DSD de $N\times44100$~Hz (64, 128, 256, 512\ldots; cualquier entero). Sin ninguna salida pedida se hace DSD128. DSD64 se avisa como borrador.
+  \item[\texttt{--pcm BITS@HZ}] PCM de cualquier ancho entero (16, 24, 32, 64\ldots) o \texttt{f32}/\texttt{f64} (coma flotante), a cualquier tasa. \textbf{Es fiel y lento a prop\'osito} (2026-12-17, \texttt{docs/23}): cada muestra es la m\'usica completa pasada por un filtro casi perfecto en la mitad de la tasa, calculada con certeza; tarda decenas de veces la duraci\'on de la m\'usica (m\'as a tasas altas), muestra el avance y el tiempo que falta, y si se interrumpe, repetir la misma orden lo reanuda. Varios formatos a la misma tasa comparten el c\'alculo. \textbf{El archivo empieza un poco antes de la m\'usica} (20\,000 muestras: 0,45~s a 44,1~kHz) y termina un poco despu\'es: ah\'i est\'an los ecos m\'inimos del filtro, que no se tiran.
+  \item[\texttt{--dff}] El DSD tambi\'en en formato DSDIFF (\texttt{.dff}), junto al \texttt{.dsf}: los mismos bits exactos, en otro envase (no se calcula dos veces). \'Uselo si su reproductor prefiere DFF.
+  \item[\texttt{--dxd}] Preajuste DXD: PCM en coma flotante de 32~bits a 352\,800~Hz (lo mismo que \texttt{--pcm f32@352800}). Para 64~bits: \texttt{--pcm f64@352800}.
+  \item[Opciones] \texttt{--nucleo-dsd} (orden de la integral exacta del DSD), \texttt{--orden}, \texttt{--hinf}, \texttt{--banda-ceros}, \texttt{--long-double}, \texttt{--dither}, \texttt{--hilos}. \textbf{Eliminadas} (2026-12-17) porque ahorraban tiempo cambiando bits (mensaje 90): \texttt{--gpu-rapido}, \texttt{--gpu}, \texttt{--banda} y \texttt{--nucleo-pcm}.
+\end{description}
+\textbf{Antes de calcular, el programa le dice qu\'e va a lograr y cu\'anto va a tardar} (2026-12-17): una l\'inea \emph{CALIDAD} (en PCM, que cada muestra es el valor exacto redondeado con certeza y el suelo propio del formato; en DSD, el ruido del lazo medido) y una l\'inea \emph{ESTIMADO} con el tiempo y cu\'antas veces la duraci\'on de la m\'usica, medidos en unos segundos sobre trozos repartidos por la pieza en su propio equipo. Al terminar, el informe compara el tiempo estimado con el real.
+Cada exportaci\'on escribe \texttt{salida.informe.txt} con lo que hizo y todos los avisos. \textbf{Ganancia:} el lazo de 1 bit solo es estable hasta cerca de la mitad de la entrada; si la pieza no cabe, el programa prueba ganancias de 0,5 en 0,5~dB, elige la mayor con 1~dB de margen y la \emph{declara}: es un n\'umero fijo para toda la pieza (reversible, no normaliza ni comprime). En PCM entero ocurre igual solo si el pico pasa de 0~dBFS; los flotantes guardan el pico tal cual. Nada se recorta jam\'as: si no hay ganancia posible hasta $-60$~dB no se exporta.
+\textbf{L\'imites que el programa avisa:} DSD por debajo de 128, DSD por encima de 512, PCM por encima de 768~kHz o de 32~bits, y la certeza: todo se calcula en \emph{doble-doble} (unos 106~bits) y cada muestra se redondea con certeza a su formato; en coma flotante de 64~bits los valores much\'isimo m\'as bajos que la m\'usica (las colas del filtro, $-166$~dBFS o menos) no siempre se pueden certificar, y el informe dice cu\'antos y a qu\'e nivel.
+\textbf{Cifras medidas} (Lacrimosa fiel, canal izquierdo): DSD128 estable con $-4{,}0$~dB, SNR en 0--20~kHz de 160 a 167~dB; DSD64 con $-3{,}5$~dB, 118 a 123~dB (\texttt{docs/17}, secci\'on 13). (Tiempos de esa medida: camino anterior, retirado. Hoy el DSD y el PCM fieles tardan horas: ver abajo.)
+
+\textbf{El DSD es la referencia fiel (2026-12-17, meta de lanzamiento, \texttt{docs/22}). Aviso importante: es LENTO a prop\'osito.}
+Cada bit que entra al lazo es la integral exacta de la funci\'on completa (todos los arm\'onicos, sin banda), calculada con
+unos 32 d\'igitos y redondeada con certeza al n\'umero m\'as cercano. En esta m\'aquina (16 hilos) un tono de 1~s con 3
+arm\'onicos tarda 75~s en DSD64; una pieza entera tarda \textbf{horas} (la v3 de la Lacrimosa, del orden de un d\'ia en DSD128).
+El programa muestra cada 20~s cu\'anto lleva y cu\'anto falta. Los valores se guardan en \texttt{base.dsdN.brava} (antes \texttt{.trabajo}) junto a
+la salida (16 bytes por bit y canal: unos 3,6~GB para 40~s en DSD128; hace falta ese espacio libre en el disco): si el
+c\'alculo se corta (apag\'on, cerrar la ventana), \textbf{repetir la misma orden lo reanuda} donde qued\'o, con los mismos
+bits. Al terminar bien, ese archivo se borra solo. El informe dice cu\'antos valores no se pudieron certificar (valen
+exactamente cero por simetr\'ia o quedan casi en un empate entre dos n\'umeros; se usa el de la referencia, dentro de su cota).
+Las optimizaciones que vengan dar\'an exactamente estos mismos bits (\texttt{docs/21}, punto 3); los n\'umeros de velocidad
+de abajo son del camino anterior del DSD, retirado del DSD por dar otros bits, y valen hoy s\'olo para el PCM.
+
+\textbf{Velocidad (medida el 2026-12-17, aviso honesto):} hoy el programa calcula solo en modo fiel, y es lento a prop\'osito: la Lacrimosa fiel (39,7~s) a DSD64 tard\'o 3~h~05~min (280 veces la m\'usica) en esta m\'aquina de 16 hilos; la v3 tarda bastante m\'as (estimado: unas 18~h a DSD64); el PCM fiel tarda unas decenas de veces la m\'usica a 44,1~kHz y m\'as a tasas altas. El programa avisa siempre la raz\'on frente a la m\'usica y el tiempo que falta. El c\'alculo antiguo en la tarjeta gr\'afica (\texttt{--gpu}) se \textbf{elimin\'o}: era m\'as r\'apido pero daba otros bits (mensaje 90). Acelerar sin cambiar un solo bit es la fase 3 de la meta (\texttt{docs/21}).
+
+\textbf{Opci\'on \texttt{--rejilla}: RETIRADA (2026-12-17, mensajes 86 a 88).} Evaluaba la funci\'on cada unos 16 bits y la interpolaba; llegaba a tiempo real en DSD128 con un error de $7\cdot10^{-9}$. El autor busca la mayor fidelidad y s\'olo acepta el tiempo como l\'imite, as\'i que el programa calcula siempre cada bit exacto. Copia de registro: \texttt{archivo\_retirado/rejilla.cc.txt}.
+
+\textbf{Final del archivo DSD (2026-12-17):} el DSF guarda bloques enteros de 4096 bytes por canal. Lo que sobra tras la m\'usica ya no se rellena con ceros (que en DSD son un valor fijo a fondo de escala y daban un golpe de unos 5~ms en reproductores que leen el bloque entero): el mismo modulador sigue trabajando en silencio hasta llenar el bloque.
+
+\textbf{Pico entre muestras en el PCM entero (2026-12-17):} el conversor reconstruye la funci\'on continua y entre dos muestras puede pasar de 0~dBFS aunque ninguna muestra lo haga. La ganancia constante declarada se decide ahora con el pico de la funci\'on continua (16 veces m\'as fino cerca de los picos, con un margen del m\'etodo de 0,042~dB), y el informe da los dos picos.
+
+\textbf{Dither (2026-12-17, mensaje 87):} en el PCM entero de 20~bits o menos el programa a\~nade, s\'olo en el archivo, un dither triangular de $\pm1$ paso del \'ultimo bit: el error de redondeo pasa a ser un ruido parejo (en 16~bits, $-96$~dBFS) que no sigue a la m\'usica, y lo que queda por debajo del \'ultimo bit se sigue oyendo bajo ese ruido en vez de desaparecer. Desde 21~bits no se a\~nade (el paso queda bajo el ruido de cualquier conversor). \texttt{--dither si|no} lo fuerza. El archivo es el mismo en cada ejecuci\'on (secuencia fija).
+
+\textbf{Calcular por partes, en una o varias computadoras: el archivo \texttt{.brava} (2026-12-19, \texttt{docs/24}).}
+Lo lento de una exportaci\'on fiel son los valores exactos; lo que viene despu\'es tarda minutos. El archivo \texttt{.brava}
+guarda esos valores (no es audio: es lo que queda antes del \'ultimo paso de cada formato). Sirve para tres cosas:
+\begin{itemize}
+  \item \textbf{Poco a poco en su computadora:} \texttt{nava brava pieza.nava -o pieza --dsd 64} calcula y guarda
+  \texttt{pieza.dsd64.brava}; puede cortarlo y repetir la orden cuando quiera. Despu\'es \texttt{nava exportar pieza.nava -o pieza --dsd 64}
+  lo usa y termina en minutos.
+  \item \textbf{En varias computadoras a la vez:} en cada una \texttt{nava brava pieza.nava -o pieza --dxd --parte K/N}
+  (K = 1, 2, \ldots, N; una distinta en cada computadora). Copie todos los \texttt{.brava} a una carpeta y
+  \texttt{nava exportar pieza.nava -o pieza --dxd --brava pieza.pcm-352800.parte-*-de-N.brava}. Lo que falte lo calcula esa
+  computadora. El resultado es id\'entico, bit por bit, al de hacerlo todo en una sola.
+  \item \textbf{Otros formatos de la misma tasa sin recalcular:} un \texttt{.brava} PCM sirve para todos los formatos de su
+  tasa (16, 24, 32 bits, f32, f64, con o sin dither). Agregue \texttt{--guardar-brava} a \texttt{nava exportar} para conservarlo.
+  No sirve para otra tasa ni para DSD (el DSD nunca sale de un PCM).
+\end{itemize}
+Seguridad: cada trozo lleva su huella SHA-256 y se comprueba antes de usarlo; un archivo da\~nado, de otra pieza o que no
+coincide con otro se rechaza y el programa dice cu\'al. \texttt{nava info archivo.brava} dice qu\'e contiene y lo verifica.
+Desde la etapa B2 (2026-12-19) nava usa sus propias funciones matem\'aticas, correctamente redondeadas: cualquier
+computadora da \emph{los mismos bytes}, sin importar su Linux ni su procesador (\texttt{nava info} muestra ``matem\'aticas:
+fm-1''). Los \texttt{.brava} hechos antes de B2 dicen ``las de la libm del sistema''; los de esta computadora siguen sirviendo
+(se comprob\'o que dan los mismos bytes). Ocupan espacio: 40 bytes por muestra en PCM (5~GB para 6~min de DXD) y 16 bytes por bit en DSD (16~GB para 6~min de
+DSD64). Los archivos \texttt{.trabajo} de versiones anteriores se convierten solos.
+
+\textbf{Calcular entre varias computadoras de forma autom\'atica, tambi\'en de otras personas (etapa C, 2026-12-19).}
+Sin copiar archivos a mano:
+\begin{itemize}
+  \item En \emph{su} computadora (la que coordina):\\
+  \texttt{nava coordinar pieza.nava -o pieza --dxd --partes 20 --copias 2 --verificar 2}\\
+  Muestra su puerto (7737) y espera. Acepta las mismas salidas que \texttt{nava exportar} (\texttt{--dsd N}, \texttt{--pcm B@HZ},
+  \texttt{--dxd}, \texttt{--dff}).
+  \item En cada computadora que ayuda: \texttt{nava ayudar DIRECCION} (o, sin instalar nada, \texttt{sh prestar.sh DIRECCION} desde
+  el paquete). Pide una parte, la calcula, la entrega y pide otra hasta que no quede ninguna. Si se apaga, al volver sigue donde
+  qued\'o.
+  \item Cuando todas las partes est\'an aceptadas, su computadora exporta el audio sola. El resultado es \emph{id\'entico} al de
+  calcularlo sin ayuda (comprobado con SHA-256).
+\end{itemize}
+C\'omo se evita una parte falsa o da\~nada:
+\begin{itemize}
+  \item Cada archivo recibido se comprueba entero: que sea de esta pieza y salida, que cubra la parte pedida y que cada trozo
+  coincida con su SHA-256.
+  \item Con \texttt{--copias 2}, una parte se acepta solo cuando dos computadoras \emph{distintas} entregaron exactamente los
+  mismos bytes. Si no coinciden, se piden m\'as copias a otras. Use 2 si no conoce a todos los que ayudan; 1 si son sus
+  propias computadoras.
+  \item Con \texttt{--verificar P}, su computadora recalcula adem\'as el P~\% de cada parte, elegido al azar. Si algo no
+  coincide, esas copias se descartan y la parte se vuelve a pedir.
+  \item \texttt{nava verificar pieza.nava archivo.brava [--muestra P]} hace lo mismo con cualquier \texttt{.brava} recibido.
+\end{itemize}
+\textbf{Para ayuda desde fuera de su casa} hay que abrir el puerto 7737 (o el de \texttt{--puerto}) en el router hacia su
+computadora, y dar su direcci\'on p\'ublica. La conexi\'on no lleva contrase\~nas ni datos personales: solo el texto de la pieza
+y los valores calculados. Pero cualquiera que conozca la direcci\'on puede pedir partes, as\'i que la pieza no es privada
+mientras se coordina. Las partes aceptadas quedan como \texttt{pieza.*.parte-K-de-N.brava}: si se corta, repetir la orden
+sigue.
+
+\section{Pendiente de escribir}
+Instalación, formato \texttt{.nava} (versiones 0 y 1: ver \texttt{docs/10}), instrumentos con nombre, versiones de piezas
+(\texttt{tools/versiones.py}), uso de la línea de órdenes, solución de problemas.
+\section*{Instalar (paquete \texttt{.tar.zst}, sin contrase\~na)}
+Descomprima \texttt{nava-0.1.0-linux-x86\_64.tar.zst} (doble clic o \texttt{tar -xf}), entre a la carpeta y ejecute
+\texttt{sh instalar.sh}: copia el programa a su carpeta personal (\texttt{\textasciitilde/.local}), sin pedir contrase\~na ni
+permisos de administrador. El paquete trae el programa (con todo lo que necesita adentro), los ejemplos de la Lacrimosa, este
+manual en PDF y un \texttt{LEEME.txt}. Para quitarlo: \texttt{sh \textasciitilde/.local/share/nava/desinstalar.sh} (no toca su
+m\'usica ni lo exportado).
+
+\section{Instrumentos digitales (docs/26)}
+Adem\'as de \texttt{tono}, un archivo \texttt{NAVA 1} puede usar cuatro instrumentos digitales (el sinte, en \texttt{docs/28}). No simulan ning\'un aparato: tienen
+arm\'onicos perfectos, cualquier altura y series infinitas, y la exportaci\'on corta solo lo que su formato no puede guardar.
+\begin{verbatim}
+organo inicio=0 duracion=4 frecuencia=220 registros=principal:8,flauta:4:-6,lengueta:16:-inf>0
+expresion inicio=0 fin=8 desde=-12 hasta=0
+piano  inicio=0 duracion=1 frecuencia=440 fuerza=0.8 caida=12 apagado=0.12
+pedal  inicio=0 fin=4 subida=1/10 bajada=1/5        # tambien tipo=tonal, tipo=suave, desde=/hasta= (Hz)
+viola  inicio=0 duracion=2 frecuencia=440 tipo=violin presion=0.5>0.8 arco=0.6>1 vibrato=15 ligado=0.08 desde=392
+sinte  inicio=0 duracion=1 frecuencia=110 onda=sierra brillo=0.3>0.9 voces=7 desafinar=16 abrir=0.8 sub=-6
+       ataque=0.01 caida=0.2 sostenido=0.6 liberacion=0.1   # onda=pulso ancho=0.5>0.1, onda=cuadrada, onda=seno
+\end{verbatim}
+Reglas que conviene saber:
+\begin{itemize}
+  \item El piano siempre se apaga: \texttt{caida} se puede alargar tanto como se quiera, pero nunca es infinita. Lo que dura
+        para siempre es el \'organo.
+  \item La caja expresiva (\texttt{expresion}) es una l\'inea continua: antes del primer tramo vale su \texttt{desde}, despu\'es
+        del \'ultimo su \texttt{hasta}, y entre tramos separados va en l\'inea recta. Dos tramos que se tocan deben tener el mismo
+        nivel en el punto donde se tocan; si no, el programa avisa y no lee el archivo.
+  \item Solo \texttt{inicio}, \texttt{duracion} y \texttt{fin} siguen la \texttt{unidad} del archivo; \texttt{ataque},
+        \texttt{liberacion}, \texttt{subida}, \texttt{bajada}, \texttt{ligado}, \texttt{caida}, \texttt{apagado}, \texttt{brillo\_tiempo} y
+        \texttt{vibrato\_retraso} van en segundos.
+  \item Cada nota de piano termina, por definici\'on, al bajar de $-400$~dBFS.
+  \item El sinte es un oscilador ideal, no un sintetizador anal\'ogico simulado: no tiene deriva, ni ruido, ni saturaci\'on. Su
+        ``filtro es el \texttt{brillo} (de 0 a 0.98). El \texttt{ataque} y la \texttt{liberacion} deben ser mayores que 0, y un
+        \texttt{sostenido} menor que 1 pide una \texttt{caida}: as\'i la nota nunca salta. Con \texttt{voces} varias, el volumen
+        se reparte para que suene tan fuerte como una sola.
+  \item Exportar con precisi\'on una pieza entera tarda horas. Para probar, \texttt{tools/fragmento.py} corta unos segundos de
+        la pieza.
+  \item \texttt{nava info} cuenta las notas de cada instrumento.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,130 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array}
+\geometry{margin=2.2cm}
+\title{El principio rector\\\large Un máster de calidad infinita}
+\date{2026-12-16}
+\begin{document}\maketitle
+
+\section*{Principio (indiscutible; mensajes 35 y 36 del autor)}
+\textbf{musicAudioCreator genera un máster de calidad infinita.} La música es una \emph{función
+continua del tiempo} (el \texttt{.nava}); \emph{lo único que existe de verdad es esa función}. Todo archivo exportado
+(PCM, DXD, DSD) es apenas una \emph{muestra} de ella, en la \textbf{máxima calidad real que su formato soporte}: el
+techo de la exportación es el del formato de destino, nunca el del motor. Este principio está por encima de toda otra decisión;
+si algo lo contradice, se cambia lo que lo contradice.
+
+\section*{Consecuencias (reglas derivadas)}
+\begin{enumerate}
+  \item \textbf{La fuente manda.} La calidad se define en la función; las tasas, profundidades y formatos son
+        propiedades de la exportación, elegidas al exportar.
+  \item \textbf{Nada del núcleo se limita a un formato.} Ninguna técnica concebida para una tasa PCM fija o un tiempo real
+        limitado (PolyBLEP es el ejemplo) puede condicionar el núcleo. Un algoritmo aproximado entra solo como opción
+        explícita, nunca por defecto.
+  \item \textbf{Exacto donde se pueda, con cota garantizada donde no.} Osciladores como series de Fourier cortadas por la tasa de
+        destino; no linealidades con límite de error configurable y medido.
+  \item \textbf{PROHIBIDO normalizar, comprimir, limitar o recortar la salida} (mensajes 34 y 68; antes era ``salvo que se pida'', ahora no hay opci\'on):
+        destruyen el rango din\'amico dise\~nado. Se puede sobrepasar la escala completa. \textbf{\'Unica excepci\'on}: una ganancia \emph{constante, declarada y
+        reversible} para toda la pieza (mensaje 39; pol\'itica de \texttt{docs/17}, secci\'on 11.3), que conserva las proporciones entre lo fuerte y lo suave,
+        jam\'as sube de 0~dB y se anota en el informe y los metadatos. No es un normalizador: no busca un nivel objetivo ni cambia la din\'amica. (El efecto
+        \texttt{distorsion} ya no existe: ver la regla siguiente.)
+  \item \textbf{ERRADICADO por concepci\'on (mensaje 69): \texttt{distorsion} y todo efecto o idea que contradiga la filosof\'ia desde su definici\'on.}
+        \emph{Prueba de concepci\'on}, que se aplica a todo bloque antes de aceptarlo: ?`su definici\'on usa un conjunto finito de valores, un paso, una
+        rejilla o un nivel (muestras, escalones, valores a una tasa interna, recorte o l\'imite, cuantizaci\'on, bits)? Si la respuesta es s\'i, el bloque se
+        \textbf{descarta autom\'aticamente}, sin discusi\'on ni opci\'on, y no se vuelve a proponer. Solo se admiten bloques cuya definici\'on es una funci\'on
+        continua del tiempo y de la amplitud. Quedan erradicados: \texttt{distorsion} (sus tres tipos), PolyBLEP, el filtro discreto, el sobremuestreo con FIR
+        y el ruido por muestras, as\'i como cualquier efecto parecido de la v2. La v2 queda congelada solo como registro (mensaje 57).
+        \textbf{Criterio de fondo (mensaje 75, el que manda):} no es la continuidad matem\'atica sino que \emph{el m\'aster no limite lo que se pueda exportar}. La pregunta de toda definici\'on es: ?`permite exportar a cualquier banda, tasa y precisi\'on, sin techo? Si impone un techo (``el ruido solo llega a 96~kHz''), es in\'util y se descarta. La sierra y la cuadrada valen aunque tengan saltos, porque su informaci\'on es infinita y no limita ninguna exportaci\'on. Lo finito solo es admisible en el \emph{archivo exportado}. La \'unica limitaci\'on aceptada es el tiempo de c\'alculo.
+  \item \textbf{Todo dentro del programa}: sin dependencias externas ni técnicas ajenas de las que se dependa.
+  \item \textbf{Se mide, no se supone}: cada afirmación de calidad (aliasing, precisión, ruido) se respalda con una medida.
+\end{enumerate}
+
+\section*{Políticas fijadas por el autor (mensaje 39, 2026-12-16)}
+Respuestas del autor a las decisiones abiertas, con su traducción técnica.
+\begin{enumerate}
+  \item \textbf{Licencia de vk\_compute: AGPLv3.} El autor la quiere «muy libre». Ver consecuencias en \texttt{vk\_compute/docs/06}: los proyectos que la enlacen forman una obra combinada y deben ser AGPLv3 también.
+        \textbf{Confirmado en el mensaje 40}: \texttt{musicAudioCreator} tambi\'en es AGPLv3 (\texttt{LICENSE} en la ra\'iz). Sobre banda y picos de DSD el autor pidi\'o m\'as explicaci\'on (mensaje 40): la pol\'itica queda \emph{propuesta}, no cerrada, hasta que la entienda.
+  \item \textbf{Banda y contenido: «prefiero que sobre a que falte».} No se recorta a 20~Hz--20~kHz. El oscilador y el resto de la cadena incluyen \emph{todo} lo que el formato puede representar \emph{sin hacer daño}; lo que sobra del oído humano se conserva. En PCM el límite es Nyquist. En DSD, el modulador empuja su ruido de cuantización hacia lo agudo (esto \emph{mejora} el rango dinámico dentro de la banda audible: es bienvenido); el límite de banda de DSD se fija \emph{generoso}, en el punto que se mida en el modulador propio (hito M6) donde la señal deja de superar al ruido, menos un margen, y nunca en 20~kHz. Si incluir más contenido llegara a desestabilizar el modulador (le quita margen), \emph{eso} sí es daño y limita; si no, se queda.
+  \item \textbf{Picos: no se elimina ningún dato.} Explicación: en coma flotante (WAV de 32 y 64 bits) una muestra de $3{,}0$ se guarda tal cual. En DSD el valor se codifica como densidad de unos en un solo bit: no existe «más de la escala completa», y un modulador sigma-delta se vuelve inestable (clics o ruido fuerte) si la entrada se acerca al máximo; los límites de estabilidad típicos son bastante menores que 1. Entonces, para que \emph{nada se pierda}, se aplica una \textbf{ganancia constante} a toda la pieza (el pico más alto cabe en el rango estable del modulador), \textbf{declarada} en el aviso y \textbf{guardada en los metadatos} del archivo para poder deshacerla: es \emph{reversible} y conserva todas las relaciones de nivel entre partes fuertes y suaves. \textbf{Precisión (mensaje 41)}: la distancia entre el pico y el piso de ruido del modulador sí se acorta en tantos dB como baje la ganancia, igual que en PCM entero; en coma flotante no (el ruido escala con la señal). Por eso la ganancia debe ser la mínima necesaria, y se mide en M6. El PCM entero también tiene techo (100\,\%); DSD añade un margen de estabilidad por debajo. \textbf{Aclaración (mensaje 47, el autor tenía razón)}: al altavoz todo formato debe caber en el 100\,\% del equipo, así que \emph{también} el PCM de coma flotante baja su ganancia al reproducir. La coma flotante no evita bajar el volumen: evita \emph{perder datos en el archivo}. La única diferencia al reproducir es el margen extra de estabilidad que pide DSD (unos dB más). \textbf{Nunca} recorte, limitador ni compresión salvo que el usuario lo pida como opción explícita. El pico real se calcula antes (la pieza es una función conocida). Misma política para el dispositivo (ganancia constante de seguridad). El valor exacto del límite estable de cada modulador se mide en M6.
+  \item \textbf{Tiempo real = vista previa al editar} (futuro editor gráfico, más amigable que un bloc de notas): al pulsar espacio se escucha de inmediato. \textbf{Cuatro niveles}: \emph{borrador} (CPU, calidad baja, garantizado en tiempo real), \emph{media}, \emph{alta} (GPU, la máxima calidad que admita la interfaz de audio, puede tardar) y \emph{real} (GPU, calidad de máster). El motor de audio ajusta cada nivel al dispositivo. \textbf{Política ante un vaciado}: en los niveles que no garantizan tiempo real se calcula por adelantado y, si no hay reserva suficiente, \emph{se pausa con un aviso visible} (nunca se entrega sonido corrompido); el borrador está diseñado para no vaciarse. La CPU deja de ser «solo oráculo»: también es la ruta del nivel \emph{borrador}, etiquetada como de calidad reducida y con sus aproximaciones como opciones explícitas.
+  \item \textbf{\emph{lavapipe} (Vulkan por software): no se instala.} Se usa el hardware real (dos GPU de fabricantes distintos ya son dos implementaciones independientes). El nivel «borrador» cubre el caso de no tener GPU.
+  \item \textbf{La calidad del equipo es coherente}: quien tiene una GPU de cierta categoría suele tener un equipo de audio similar; no es una preocupación adicional más allá del aviso claro.
+\end{enumerate}
+
+\section*{Regla de continuidad (mensaje 57, permanente)}
+\textbf{«No quiero nada que sea valor discreto, todo debe ser continuo.»} Todo bloque del \texttt{.nava} que produce o transforma sonido
+(ondas, filtros, distorsión, ruido, moduladores, envolventes) se \emph{define} como función continua del tiempo. Queda prohibido definir o calcular
+la señal sobre una rejilla de muestras (PolyBLEP, filtros discretos, sobremuestreo con FIR, ruido por muestras, valores aleatorios a una tasa
+interna). Lo discreto solo aparece en el último paso, la exportación, que por naturaleza es una muestra finita de la función.
+Precisión técnica: preferir siempre la forma cerrada exacta; donde no exista (por ejemplo, un filtro cuyo corte se mueve), se resuelve la
+\emph{misma} definición continua por cálculo numérico con tolerancia declarada y con rejilla propia de la función, que nunca depende de la tasa
+de exportación. Los tiempos y alturas exactos (racionales) de la partitura no son muestras y siguen igual. El plan está en
+\texttt{docs/16}, sección 3; la versión que use los bloques continuos será una \emph{versión nueva} (la v2-electronica queda congelada).
+
+\section*{Sin tasa de referencia (mensaje 57)}
+El proyecto \textbf{no} fija una tasa ni un formato ``de referencia''. El máster es la función; cada exportación la condiciona quien exporta, y lo
+que se escucha con el motor de audio es lo máximo que ofrece el dispositivo. Las tablas de qué da cada tasa (\texttt{docs/16}, sección 2) son
+\emph{información} para elegir y para el aviso del programa, no una recomendación del proyecto.
+
+\section*{Regla de DSD (mensaje 37, permanente)}
+\textbf{DSD solo nativo. Nunca se convierte DXD (ni ningún PCM) a DSD en este proyecto.} El modulador recibe la función evaluada
+directamente a su tasa. Detalle y plan en \texttt{docs/12\_plan\_maestro.tex}.
+
+\section*{Criterio de lanzamiento}
+\textbf{No hay versión de lanzamiento sin esto} (mensaje 36):
+\begin{enumerate}
+  \item Exportación en coma flotante de 32 y de 64 bits, y el preajuste DXD (352,8~kHz).
+  \item Exportación a \textbf{DSD nativo} (jamás desde DXD), en archivos \texttt{.dsf}/\texttt{.dff}.
+  \item Un camino robusto hasta el dispositivo: el motor negocia el mejor formato que soporta (entero de 32, 24 o 16 bits; DSD
+        nativo o DoP) y entrega la calidad máxima que ese dispositivo admita.
+  \item Ningún oscilador ni efecto del núcleo con aproximaciones propias de un formato limitado.
+\end{enumerate}
+
+\section*{DSD nativo y Vulkan (propuesta de Claude, a decidir)}
+\textbf{Qué significa «nativo».} Hoy un DSD saldría de un DXD: síntesis $\to$ PCM de 24 bits a 352,8~kHz $\to$ interpolar $\times8$
+$\to$ modulador sigma-delta. Eso cuantiza a 24 bits y filtra \emph{antes} del DSD. Como el \texttt{.nava} es una función, se
+puede evaluar \emph{directamente} a la tasa DSD (2,8224~MHz o más) y entregarla al modulador sin etapa intermedia. Es algo
+que solo este proyecto puede hacer bien.
+
+\textbf{Dónde ayuda Vulkan.} La evaluación de la señal (osciladores, filtros) es trabajo masivo y casi independiente por muestra: ideal para
+la GPU. El modulador sigma-delta es una realimentación en serie, pero barata (miles de millones de operaciones, segundos en CPU).
+Reparto sugerido: la GPU evalúa la señal, la CPU modula.
+
+\textbf{Comprobado en esta máquina:} Vulkan 1.4; Intel UHD (sin \texttt{shaderFloat64}) y NVIDIA RTX 3050 Laptop (con
+\texttt{shaderFloat64} y \texttt{shaderInt64}); \texttt{glslc} y cabeceras instalados. Matrix\_Player ya usa Vulkan (\texttt{vk\_canvas}).
+
+\textbf{Riesgos a resolver antes de adoptarlo:}
+\begin{itemize}
+  \item \textbf{Precisión.} En coma flotante simple (24 bits) la fase no alcanza para un máster. Opciones: enteros de 64 bits
+        (ambas GPU los tienen) para la fase exacta, y doble precisión solo donde exista. Las GPU de consumo rinden mucho menos
+        en doble precisión (típicamente $1/32$ a $1/64$; cifra general, no medida aquí), así que la ganancia en esta tarjeta puede ser modesta.
+  \item \textbf{Reproducibilidad.} Los resultados en coma flotante de una GPU pueden diferir por fabricante y controlador. Un máster
+        debe ser determinista. Por eso la \textbf{referencia es la implementación en CPU}, y la GPU debe coincidir con ella
+        dentro de una tolerancia por debajo del ruido del formato.
+  \item \textbf{Dependencias.} Vulkan es la API gráfica del sistema (como ALSA para el audio), no una biblioteca de algoritmos; pero
+        necesita cabeceras y \texttt{glslc} al compilar. Debe ser una opción de CMake apagada por defecto: el producto funciona sin GPU.
+  \item \textbf{El modulador.} Su calidad es el verdadero techo del DSD. Hace falta diseñar un modulador de orden alto estable (propio).
+\end{itemize}
+\textbf{Decisión del autor (mensaje 37):} el cómputo del producto es Vulkan; las limitaciones de una GPU de consumo se aceptan y se
+\emph{advierten} con claridad (programa y manual). La CPU queda solo como oráculo de pruebas. Orden de trabajo y criterios de aceptación
+(meta mínima 1:1) en \texttt{docs/12\_plan\_maestro.tex}.
+
+\section*{DXD, coma flotante y el motor de audio}
+\begin{itemize}
+  \item DXD estándar: PCM a 352,8~kHz, habitualmente de 24 bits. Los archivos de \textbf{32 bits en coma flotante} (mantisa de 24 bits,
+        guarda valores $>1$) y de \textbf{64 bits} (mantisa de 53 bits, conserva todo lo que calcula el motor) son un
+        \emph{máster por encima de DXD}. El de 64 bits es el archivo de referencia; no existe un dispositivo que lo reproduzca tal cual.
+  \item \textbf{El dispositivo} suele aceptar enteros de hasta 32 bits (el motor ya negocia S32, S24 y S16 por ALSA); la coma flotante es de archivo
+        y de proceso. De ahí la necesidad de un \textbf{último paso de conversión robusto}.
+  \item \textbf{Es trabajo del motor de audio} (Matrix\_Player, \texttt{audio\_engine}), como señala el autor. Un decodificador \texttt{.nava}
+        ya puede pedir al dispositivo su mejor tasa y profundidad (\texttt{onOutputFormat}) y renderizar \emph{directamente} en ellas, sin
+        remuestrear: ventaja propia de una fuente continua. Para archivos ya muestreados (DXD, 44,1 kHz $\to$ 352,8 kHz) hace falta
+        remuestreo y conversión de calidad: conversión de tasa con rechazo $\ge144$~dB; \emph{dither} opcional; y una
+        \textbf{política de desbordamiento configurable} cuando el pico supere la escala del dispositivo
+        (propuesta por defecto: \emph{ganancia constante de seguridad}, que baja el nivel pero conserva el rango dinámico; las otras, limitar o
+        recortar, solo si se piden).
+  \item El motor es un repositorio compartido: \textbf{no se toca ni se sube sin preguntar al autor}. Esta tarea se escribe como especificación
+        para cuando el autor la autorice. Hoy el motor lee DSF/DFF y emite DoP; su CMake menciona un empaquetador nativo.
+\end{itemize}
+\end{document}

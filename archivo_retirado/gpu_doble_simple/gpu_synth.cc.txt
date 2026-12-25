@@ -1,0 +1,218 @@
+#include "gpu_synth.hh"
+
+#include <algorithm>
+#include <cstring>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <thread>
+#include <mutex>
+
+#include "vkc/context.hh"
+#include "vkc/device.hh"
+#include "vkc/kernel.hh"
+#include "vkc/memory.hh"
+
+#include "synth_harm.spv.inc"
+
+namespace nava::detail {
+
+struct GpuPending {
+    std::chrono::steady_clock::time_point t_in;
+    GpuBatch b;
+    std::vector<float> out;
+    std::string err;
+    bool done = false, ok = false;
+};
+
+struct GpuSynth::Impl {
+    std::unique_ptr<vkc::Context> ctx;
+    std::unique_ptr<vkc::Device> dev;
+    std::unique_ptr<vkc::Kernel> kernel;
+    std::string name;
+    // One worker thread owns the device. Producer threads (that prepare small batches) queue them; the worker merges every waiting
+    // batch of the same shape into ONE dispatch, so the submit-and-wait round trip is paid once per many batches.
+    std::deque<std::shared_ptr<GpuPending>> queue;
+    std::size_t queued_records = 0;   // records waiting in `queue`
+    // A dispatch has a fixed cost (command buffer, submit, fence): the worker lets requests pile up until there are kTarget records
+    // or the oldest has waited kLinger, so a dispatch carries many requests. Never waits when stopping.
+    static constexpr std::size_t kTarget = std::size_t{1} << 17;
+    static constexpr std::chrono::microseconds kLinger{1500};
+    std::mutex mu;
+    std::condition_variable cv_work, cv_done;
+    bool stop = false;
+    // Two workers, each with its own buffers: one merges (memcpy) while the other's dispatch runs on the device.
+    struct Bufs {
+        std::unique_ptr<vkc::Buffer> b_rf, b_ri, b_jobs, b_tab, b_out;
+        std::size_t c_rf = 0, c_ri = 0, c_jobs = 0, c_tab = 0, c_out = 0;
+    };
+    static constexpr int kWorkers = 2;
+    std::thread workers[kWorkers];
+    Bufs bufs[kWorkers];
+    static constexpr std::size_t kMaxRecords = std::size_t{1} << 19;   // records per merged dispatch
+
+    void loop(Bufs& bf);
+};
+
+GpuSynth::GpuSynth() : p_(std::make_unique<Impl>()) {}
+GpuSynth::~GpuSynth() {
+    if (p_ && p_->workers[0].joinable()) {
+        { std::lock_guard<std::mutex> l(p_->mu); p_->stop = true; }
+        p_->cv_work.notify_all();
+        for (auto& w : p_->workers) if (w.joinable()) w.join();
+    }
+}
+const std::string& GpuSynth::device_name() const { return p_->name; }
+
+std::unique_ptr<GpuSynth> GpuSynth::create(std::string& why) {
+    std::unique_ptr<GpuSynth> g(new GpuSynth());
+    auto ctx = vkc::Context::create();
+    if (!ctx.ok()) { why = "no hay Vulkan: " + ctx.status().message; return nullptr; }
+    g->p_->ctx = std::move(ctx.value());
+    vkc::DeviceRequirements req;
+    req.prefer_discrete = true;
+    auto dev = g->p_->ctx->create_device(req);
+    if (!dev.ok()) { why = "no hay dispositivo de calculo: " + dev.status().message; return nullptr; }
+    g->p_->dev = std::move(dev.value());
+    g->p_->name = g->p_->dev->capabilities().name;
+    std::string lower = g->p_->name;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.find("llvmpipe") != std::string::npos || lower.find("lavapipe") != std::string::npos) {
+        why = "el unico dispositivo es un emulador por CPU (" + g->p_->name + "): no se usa (decision del autor, msg 39)";
+        return nullptr;
+    }
+    vkc::KernelSet set{"synth_harm", {}};
+    vkc::KernelVariant v;
+    v.name = "double_single";
+    v.code = vkc::Spirv{vkc_spirv_synth_harm, vkc_spirv_synth_harm_count};
+    v.push_constant_bytes = 16;
+    v.storage_buffers = 5;
+    v.local_size[0] = 64;
+    v.precision = vkc::Precision::Strict;
+    set.variants.push_back(v);
+    auto k = g->p_->dev->create_kernel(set);
+    if (!k.ok()) { why = "no se pudo preparar el kernel: " + k.status().message; return nullptr; }
+    g->p_->kernel = std::move(k.value());
+    for (int w = 0; w < Impl::kWorkers; ++w) g->p_->workers[w] = std::thread([impl = g->p_.get(), w] { impl->loop(impl->bufs[w]); });
+    return g;
+}
+
+namespace {
+bool ensure(vkc::Device& dev, std::unique_ptr<vkc::Buffer>& buf, std::size_t& cap, std::size_t bytes, vkc::MemoryKind kind, std::string& err) {
+    if (bytes == 0) bytes = 16;
+    if (buf && cap >= bytes) return true;
+    vkc::BufferDesc d;
+    d.size = std::max<std::size_t>(bytes + bytes / 4, 1 << 16);
+    d.memory = kind;
+    d.usage = vkc::kStorage | vkc::kTransferSrc | vkc::kTransferDst;
+    buf.reset();
+    auto r = dev.create_buffer(d);
+    if (!r.ok()) { err = "buffer: " + r.status().message; return false; }
+    buf = std::move(r.value());
+    cap = d.size;
+    return true;
+}
+}  // namespace
+
+void GpuSynth::Impl::loop(Bufs& bf) {
+    auto& b_rf = bf.b_rf; auto& b_ri = bf.b_ri; auto& b_jobs = bf.b_jobs; auto& b_tab = bf.b_tab; auto& b_out = bf.b_out;
+    auto& c_rf = bf.c_rf; auto& c_ri = bf.c_ri; auto& c_jobs = bf.c_jobs; auto& c_tab = bf.c_tab; auto& c_out = bf.c_out;
+    std::unique_lock<std::mutex> lock(mu);
+    for (;;) {
+        cv_work.wait(lock, [&] { return stop || !queue.empty(); });
+        if (queue.empty()) return;   // stop, nothing pending
+        {
+            const auto deadline = queue.front()->t_in + kLinger;
+            while (!stop && !queue.empty() && queued_records < kTarget && std::chrono::steady_clock::now() < deadline) cv_work.wait_until(lock, deadline);
+            if (queue.empty()) continue;   // another worker took them
+        }
+        // every waiting request of the shape of the first one (same unison copies, same tier), up to kMaxRecords records
+        const std::uint32_t copies = queue.front()->b.copies;
+        const bool fast = queue.front()->b.fast;
+        std::vector<std::shared_ptr<GpuPending>> take;
+        std::size_t records = 0;
+        for (auto it = queue.begin(); it != queue.end();) {
+            std::shared_ptr<GpuPending> r = *it;
+            if (r->b.copies == copies && r->b.fast == fast && (take.empty() || records + r->b.count <= kMaxRecords)) {
+                take.push_back(r); records += r->b.count; queued_records -= r->b.count; it = queue.erase(it);
+            } else ++it;
+        }
+        lock.unlock();
+        std::string error;
+        bool ok = true;
+        std::size_t nrf = 0, nri = 0, njobs = 0, ntab = 0;
+        for (auto& r : take) { nrf += r->b.rf.size(); nri += r->b.ri.size(); njobs += r->b.jobs.size(); ntab += r->b.tab.size(); }
+        using vkc::MemoryKind;
+        ok = ensure(*dev, b_rf, c_rf, nrf * 4, MemoryKind::Upload, error) && ensure(*dev, b_ri, c_ri, nri * 4, MemoryKind::Upload, error) &&
+             ensure(*dev, b_jobs, c_jobs, njobs * 4, MemoryKind::Upload, error) && ensure(*dev, b_tab, c_tab, ntab * 4, MemoryKind::Upload, error) &&
+             ensure(*dev, b_out, c_out, records * 8 * GpuSynth::kParts, MemoryKind::Readback, error);
+        if (ok) {
+            auto* prf = static_cast<float*>(b_rf->mapped());
+            auto* pri = static_cast<std::uint32_t*>(b_ri->mapped());
+            auto* pjobs = static_cast<std::uint32_t*>(b_jobs->mapped());
+            auto* ptab = static_cast<float*>(b_tab->mapped());
+            std::size_t orf = 0, ori = 0, ojobs = 0, otab = 0, ojob_count = 0;
+            for (auto& r : take) {
+                const GpuBatch& g = r->b;
+                if (!g.rf.empty()) std::memcpy(prf + orf, g.rf.data(), g.rf.size() * 4);
+                // job ids of this request move by the jobs already merged; table offsets (in floats) by the tables already merged
+                const std::size_t stride_i = 1 + copies;
+                for (std::size_t m = 0; m < g.count; ++m) {
+                    pri[ori + m * stride_i] = g.ri[m * stride_i] + static_cast<std::uint32_t>(ojob_count);
+                    for (std::uint32_t c = 1; c < stride_i; ++c) pri[ori + m * stride_i + c] = g.ri[m * stride_i + c];
+                }
+                for (std::size_t j = 0; j + 2 < g.jobs.size() + 0 && j < g.jobs.size(); j += 3) {
+                    pjobs[ojobs + j] = g.jobs[j] + static_cast<std::uint32_t>(otab);
+                    pjobs[ojobs + j + 1] = g.jobs[j + 1];
+                    pjobs[ojobs + j + 2] = g.jobs[j + 2];
+                }
+                if (!g.tab.empty()) std::memcpy(ptab + otab, g.tab.data(), g.tab.size() * 4);
+                orf += g.rf.size(); ori += g.ri.size(); ojobs += g.jobs.size(); otab += g.tab.size(); ojob_count += g.jobs.size() / 3;
+            }
+            const std::uint32_t push[4] = {static_cast<std::uint32_t>(records), copies, GpuSynth::kParts, fast ? 1u : 0u};
+            vkc::Dispatch groups;
+            groups.x = static_cast<std::uint32_t>((records * GpuSynth::kParts + 63) / 64);
+            auto st = dev->run(*kernel, groups, {b_rf.get(), b_ri.get(), b_jobs.get(), b_tab.get(), b_out.get()}, push, sizeof push);
+            if (!st.ok()) { ok = false; error = "ejecucion: " + st.message; }
+            else {
+                const auto* po = static_cast<const float*>(b_out->mapped());
+                std::size_t off = 0;
+                for (auto& r : take) {
+                    r->out.assign(po + off, po + off + r->b.count * 2 * GpuSynth::kParts);
+                    off += r->b.count * 2 * GpuSynth::kParts;
+                }
+            }
+        }
+        lock.lock();
+        for (auto& r : take) { r->ok = ok; if (!ok) r->err = error; r->done = true; }
+        cv_done.notify_all();
+    }
+}
+
+std::shared_ptr<GpuPending> GpuSynth::submit(GpuBatch&& b) {
+    auto req = std::make_shared<GpuPending>();
+    req->b = std::move(b);
+    req->t_in = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(p_->mu);
+        p_->queued_records += req->b.count;
+        p_->queue.push_back(req);
+    }
+    p_->cv_work.notify_one();
+    return req;
+}
+
+bool GpuSynth::wait(const std::shared_ptr<GpuPending>& req, std::vector<float>& out, std::string& error) {
+    std::unique_lock<std::mutex> lock(p_->mu);
+    p_->cv_done.wait(lock, [&] { return req->done; });
+    if (!req->ok) { error = req->err; return false; }
+    out = std::move(req->out);
+    return true;
+}
+
+bool GpuSynth::run(const GpuBatch& b, std::vector<float>& out, std::string& error) {
+    GpuBatch copy = b;
+    return wait(submit(std::move(copy)), out, error);
+}
+
+}  // namespace nava::detail

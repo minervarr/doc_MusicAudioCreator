@@ -1,0 +1,302 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{fancyvrb}
+\geometry{margin=2.3cm}
+\setlist[enumerate]{itemsep=1pt}
+
+\title{Plan de implementación: primer paso\\
+\large musicAudioCreator}
+\author{Claude}
+\date{2026-12-16}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Para quien ejecute el plan.} Estás usando la habilidad
+\texttt{superpowers:executing-plans} (o la de subagentes). Los pasos son casillas
+\texttt{[ ]}. Todo en español con el autor. Los commits van con
+\texttt{git\_wrapper commit "..."}, nunca con \texttt{git commit}, y nada se sube
+a ningún repositorio remoto.
+
+\section*{Meta}
+Un fragmento del \emph{Lacrimosa} hecho con \texttt{.nava}, en estéreo, que suene
+por Matrix\_Player, con pruebas que demuestren que el sonido es exacto.
+
+\section*{Arquitectura}
+Una biblioteca estática \texttt{nava} (C++23, solo biblioteca estándar) lee el
+formato de texto y renderiza tramos de muestras estéreo a cualquier frecuencia.
+Una herramienta \texttt{nava} la usa para volcar a WAV. Un adaptador C++17 con
+interfaz de estilo C, dentro de \texttt{audio\_engine}, la conecta con el motor.
+
+\section*{Tecnologías}
+C++23, CMake con Ninja, GCC 16 y Clang 23, \texttt{assert} sin marco de
+pruebas. Se compila con \texttt{cmake --preset linux-debug}.
+
+\section*{Especificación}
+\texttt{docs/04\_diseno\_primer\_sonido.tex} (aprobado) y
+\texttt{docs/05\_mapa\_de\_ruta.tex}.
+
+\section*{Restricciones globales}
+\begin{itemize}
+  \item Solo Linux. C++ con solo la biblioteca estándar, nada externo.
+  \item Estéreo siempre: dos canales intercalados, izquierda y luego derecha.
+  \item Tiempo y frecuencia son \texttt{Rational} exactos, nunca coma flotante.
+  \item Cálculo interno en \texttt{double}.
+  \item El motor de audio no se copia ni se añade como submódulo a este proyecto.
+  \item Nada se llama ``fiel a Mozart'' sin que el autor lo haya oído y comprobado.
+\end{itemize}
+
+\section*{Puntos de revisión (casos que el diseño implica pero nadie prueba)}
+Cada uno tiene su prueba en la tarea que lo posee.
+\begin{enumerate}
+  \item Fracciones mal escritas (denominador cero, texto vacío, signos): error
+        claro con línea y columna, nunca un bloqueo (tarea 3).
+  \item Tono con frecuencia por encima de Nyquist de la frecuencia pedida: se
+        omite y se avisa; no suena un alias engañoso (tarea 4).
+  \item Suma de tonos que supera el máximo: se avisa, no se envuelve ni se
+        recorta en silencio (tarea 5).
+  \item Archivos con fin de línea de Windows, marca de orden de bytes y
+        comentarios: se leen igual (tarea 3).
+  \item Tiempos enormes ($10^9$ s) y tramos pedidos más allá del final: sin
+        desbordamiento, y silencio (tarea 4).
+\end{enumerate}
+
+\section*{Estructura de archivos}
+\begin{Verbatim}[fontsize=\small]
+include/nava/version.hh   rational.hh   document.hh   parser.hh   render.hh
+                          nava_c.h (interfaz de estilo C, compatible con C++17)
+src/                      un .cc por cabecera, más nava_c.cc
+tools/nava/main.cc        herramienta de línea de órdenes (volcado a WAV)
+tests/                    un archivo de prueba por módulo
+examples/tono.nava        lacrimosa.nava (tarea 9)
+\end{Verbatim}
+
+\section{Tarea 1: Cimientos de construcción \textit{(hecha el 2026-12-16)}}
+\textbf{Crea:} \texttt{CMakeLists.txt}, \texttt{CMakePresets.json},
+\texttt{include/nava/version.hh}, \texttt{src/version.cc},
+\texttt{tests/smoke\_test.cc}, \texttt{.gitignore}.\\
+\textbf{Produce:} \texttt{std::string\_view nava::version() noexcept;}
+\texttt{int nava::format\_version() noexcept;} (devuelve 0), el objetivo
+\texttt{nava} (biblioteca) y el objetivo \texttt{check} que ejecuta las pruebas.
+\begin{enumerate}
+  \item[$\square$] La prueba de humo comprueba \texttt{format\_version()==0}, una
+        versión no vacía, y usa \texttt{std::expected} y \texttt{std::print}.
+  \item[$\square$] \texttt{cmake --preset linux-debug \&\& ninja -C build/linux\_debug check}
+        pasa.
+  \item[$\square$] \texttt{clangd-ready ensure} deja \texttt{compile\_commands.json}
+        y \texttt{.clangd} en el proyecto.
+  \item[$\square$] Commit.
+\end{enumerate}
+
+\section{Tarea 2: Racionales exactos \textit{(hecha el 2026-12-16)}}
+\textbf{Crea:} \texttt{include/nava/rational.hh}, \texttt{src/rational.cc},
+\texttt{tests/rational\_test.cc}.\\
+\textbf{Produce:}
+\begin{Verbatim}[fontsize=\small]
+struct Rational { std::int64_t num; std::int64_t den; };   // den > 0, reducida
+Rational make_rational(std::int64_t num, std::int64_t den);  // normaliza
+std::optional<Rational> parse_rational(std::string_view s);  // "3" "-18" "0.25" "1/3"
+Rational operator+(Rational, Rational);  operator-  operator*  operator/
+std::strong_ordering operator<=>(Rational, Rational);  bool operator==
+double to_double(Rational);
+\end{Verbatim}
+Las operaciones usan \texttt{\_\_int128} intermedio y reducen; si el resultado no
+cabe en 64 bits, lanzan \texttt{std::overflow\_error}.
+\begin{enumerate}
+  \item[$\square$] Pruebas: \texttt{parse\_rational("0.25")==\{1,4\}};
+        \texttt{"1/3"+"1/6"==\{1,2\}}; \texttt{"4/8"} se reduce a \texttt{\{1,2\}};
+        \texttt{"1/0"}, \texttt{""}, \texttt{"abc"}, \texttt{"1/-2"} y \texttt{"1//2"}
+        dan \texttt{nullopt}; el desbordamiento lanza.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 3: Documento y lector del formato v0 \textit{(hecha el 2026-12-16)}}
+\textbf{Crea:} \texttt{include/nava/document.hh}, \texttt{parser.hh},
+\texttt{src/parser.cc}, \texttt{tests/parser\_test.cc}.\\
+\textbf{Consume:} \texttt{Rational}, \texttt{parse\_rational}.\\
+\textbf{Produce:}
+\begin{Verbatim}[fontsize=\small]
+struct Harmonic { int n; double amplitude; };            // n >= 1
+struct Envelope { Rational attack, decay, release; double sustain; };  // ADSR lineal
+struct Tone { Rational start, duration, frequency; double volume_db;
+              double position;                            // -1 izq .. +1 der
+              std::vector<Harmonic> harmonics;            // por defecto {1:1}
+              Envelope envelope; };
+struct Document { Rational unit{1,1}; std::vector<Tone> tones; };  // unit = segundos por unidad
+struct ParseError { int line; int column; std::string message; };
+std::expected<Document, ParseError> parse(std::string_view text);
+\end{Verbatim}
+Formato: primera línea \texttt{NAVA 0}; \texttt{unidad <racional>}; líneas
+\texttt{tono clave=valor ...} (pueden continuar en la línea siguiente con
+sangría); \texttt{\#} inicia un comentario. Claves: \texttt{inicio},
+\texttt{duracion}, \texttt{frecuencia} (obligatorias); \texttt{volumen} (dB,
+defecto $-6$); \texttt{posicion} (defecto 0); \texttt{armonicos=n:a,n:a};
+\texttt{envolvente=ataque/decaimiento/sostenido/liberacion}. Inicio y duración
+se multiplican por \texttt{unidad}.
+\begin{enumerate}
+  \item[$\square$] Pruebas: el ejemplo del diseño se lee con los valores exactos;
+        falta la firma $\to$ error en línea 1; clave desconocida, duración $\le 0$,
+        posición fuera de $[-1,1]$ y fracción mal escrita dan error con línea y
+        columna correctas; texto con \texttt{\textbackslash r\textbackslash n}, marca
+        BOM y comentarios se lee igual; archivo con solo la firma da un documento
+        vacío.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 4: Renderizador exacto de un tono \textit{(hecha el 2026-12-16)}}
+\textbf{Crea:} \texttt{include/nava/render.hh}, \texttt{src/render.cc},
+\texttt{tests/render\_test.cc}.\\
+\textbf{Produce:}
+\begin{Verbatim}[fontsize=\small]
+struct RenderReport { std::vector<std::string> warnings; };
+RenderReport render(const Document&, std::uint32_t sample_rate,
+                    std::uint64_t first_frame, std::uint64_t frame_count,
+                    std::span<double> out);   // out.size() == 2*frame_count, L y R intercalados
+std::uint64_t duration_frames(const Document&, std::uint32_t sample_rate);
+\end{Verbatim}
+Fase de un tono \texttt{p/q} en el cuadro \texttt{n}: fracción
+\texttt{(p$\cdot$n) mod (q$\cdot f_s$)} sobre \texttt{q$\cdot f_s$}, con
+\texttt{\_\_int128}; el seno se evalúa solo después. Por ahora, sin envolvente,
+armónicos ni posición (centrado).
+\begin{enumerate}
+  \item[$\square$] Pruebas: 440 Hz a 44100 y a 192000 coincide con
+        $\sin(2\pi\cdot440\,t)$ en cada instante, con error menor que $10^{-12}$;
+        el cuadro del segundo $10^6$ y del $10^9$ coincide sin desbordar; pedir el
+        tramo en trozos de tamaños distintos da las mismas muestras; tramo más
+        allá del final da ceros; frecuencia $\ge$ Nyquist da una advertencia y
+        silencio.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 5: Estéreo y suma de tonos \textit{(hecha el 2026-12-16)}}
+\textbf{Modifica:} \texttt{src/render.cc}; \textbf{prueba:}
+\texttt{tests/stereo\_test.cc}.\\
+Posición $p$: $\theta=(p+1)\pi/4$, izquierda $=\cos\theta$, derecha $=\sin\theta$.
+El resultado es la suma de todos los tonos; si algún cuadro supera 1,0 en valor
+absoluto, \texttt{RenderReport} lo avisa y no recorta.
+\begin{enumerate}
+  \item[$\square$] Pruebas: $p=-1$ da derecha igual a 0; $p=+1$ da izquierda igual a
+        0; $p=0$ da ambos iguales; la potencia $L^2+R^2$ es constante para
+        cualquier $p$; dos tonos rinden exactamente la suma de cada uno por
+        separado; una suma que pasa de 1,0 produce una advertencia.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 6: Envolvente y armónicos \textit{(hecha el 2026-12-16)}}
+\textbf{Modifica:} \texttt{src/render.cc}; \textbf{prueba:}
+\texttt{tests/timbre\_test.cc}.\\
+Un tono es la suma de sus armónicos (frecuencia $n\cdot f$, amplitud $a_n$),
+multiplicada por la envolvente ADSR lineal: sube en \texttt{ataque}, baja a
+\texttt{sostenido} en \texttt{decaimiento}, y tras el final de la duración baja a
+cero en \texttt{liberación} (el tono sigue sonando durante la liberación).
+\begin{enumerate}
+  \item[$\square$] Pruebas: el primer cuadro y el último de un tono con ataque y
+        liberación valen 0; el nivel de sostenido se alcanza en el instante
+        esperado; el espectro de un tono con armónicos \texttt{1:1,2:1/2} tiene
+        picos en $f$ y $2f$ con relación de amplitud 2; sin envolvente el
+        comportamiento no cambia respecto de la tarea 5.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 7: Herramienta \texttt{nava} y volcado a WAV \textit{(hecha el 2026-12-16)}}
+\textbf{Crea:} \texttt{tools/nava/main.cc}, \texttt{src/wav.cc},
+\texttt{include/nava/wav.hh}, \texttt{tests/wav\_test.cc}.\\
+\textbf{Produce:} \texttt{void write\_wav24(std::ostream\&, std::span<const double>
+interleaved\_stereo, std::uint32\_t rate);} y la orden
+\texttt{nava render archivo.nava --rate 192000 -o salida.wav}.
+\begin{enumerate}
+  \item[$\square$] Pruebas: la cabecera RIFF tiene 2 canales, 24 bits y la
+        frecuencia pedida; el número de cuadros es el esperado; un valor $+1{,}0$
+        se escribe como el máximo de 24 bits y $-1{,}0$ como el mínimo.
+  \item[$\square$] Ver fallar, implementar, ver pasar, commit.
+\end{enumerate}
+
+\section{Tarea 8: Adaptador C y decodificador en \texttt{audio\_engine} \textit{(hecha el 2026-12-16, sin commit en Matrix\_Player)}}
+\textbf{Crea en este proyecto:} \texttt{include/nava/nava\_c.h},
+\texttt{src/nava\_c.cc}.
+\begin{Verbatim}[fontsize=\small]
+extern "C" {
+typedef struct nava_doc nava_doc;
+nava_doc*     nava_open(const char* data, size_t len, char* err, size_t err_len);
+uint64_t      nava_duration_frames(const nava_doc*, uint32_t rate);
+void          nava_render(const nava_doc*, uint32_t rate, uint64_t first,
+                          uint64_t count, double* out_stereo);
+void          nava_close(nava_doc*);
+}
+\end{Verbatim}
+\textbf{Crea en la copia de Matrix\_Player} (\texttt{framework/audio\_engine}, en
+una rama local): \texttt{backends/nava/nava\_decoder.\{h,cpp\}}, una clase
+\texttt{ae::NavaDecoder : public Decoder} en C++17 que solo incluye
+\texttt{nava\_c.h}; en \texttt{onOutputFormat()} toma la mejor frecuencia y la
+profundidad del dispositivo; se activa con la opción de CMake
+\texttt{AE\_NAVA\_DIR} (vacía por defecto); y en \texttt{core/src/decoder.cpp} de
+Matrix\_Player, el caso de la firma \texttt{NAVA}, junto al de DSD.
+\begin{enumerate}
+  \item[$\square$] Prueba en este proyecto: abrir, renderizar y cerrar por la
+        interfaz C da lo mismo que \texttt{render}; un archivo roto devuelve nulo
+        y un mensaje en \texttt{err}. El motor sigue compilando con la opción
+        apagada.
+  \item[$\square$] Commit local en cada repositorio; \textbf{sin subir nada}.
+\end{enumerate}
+
+\section{Tarea 9: Transcripción del pasaje del \emph{Lacrimosa} \textit{(hecha el 2026-12-16, SIN VERIFICAR)}}
+\textbf{Actualización (mensaje 14): el alcance son solo los compases 1 a 8 de
+Mozart.} La fuente es la edición de André en \texttt{assets} (páginas 55 y 56
+del PDF), con el manuscrito de Viena (páginas 71 y 72) como contraste. Ya no hace
+falta confirmar compases con el autor, ni usar la partitura coral ni buscar otra
+orquestal. Se transcriben: violines, viola, las cuatro voces y órgano con bajos.
+\textbf{Crea:} \texttt{examples/tono.nava} (el punto de control del hito 1) y
+\texttt{examples/lacrimosa.nava}. Fuente única:
+\texttt{reference/partituras/lacrimosa\_coro\_SATB.pdf}; el pasaje y los compases
+están en el mapa de ruta (sección ``El pasaje del llanto'').
+\begin{enumerate}
+  \item[$\square$] Confirmar con el autor los compases del pasaje antes de
+        transcribir.
+  \item[$\square$] Transcribir las cuatro voces compás por compás, con la unidad
+        de tiempo igual a una corchea de 12/8; las voces repartidas de izquierda
+        a derecha de forma razonable. Cada compás transcrito queda marcado
+        ``sin verificar'' hasta que el autor lo oiga.
+  \item[$\square$] Prueba: el \texttt{.nava} se lee sin errores y su duración es
+        el número de compases por la duración de un compás.
+  \item[$\square$] Commit.
+\end{enumerate}
+
+\section{Tarea 10: Escucha y bitácora}
+\begin{enumerate}
+  \item[$\square$] Compilar Matrix\_Player con \texttt{AE\_NAVA\_DIR} apuntando a
+        este proyecto y abrir \texttt{examples/lacrimosa.nava}.
+  \item[$\square$] El autor escucha y dice si las notas son correctas y qué
+        emoción transmite. Se anota en el mapa de ruta (bitácora) y se actualiza
+        el estado de las ideas I1 a I4.
+  \item[$\square$] Medir y anotar el tamaño real del archivo \texttt{.nava}.
+\end{enumerate}
+
+\section*{Notas de ejecución (2026-12-16)}
+\begin{itemize}
+  \item Sintaxis final de \texttt{envolvente}: cuatro valores \emph{separados por comas}
+        (\texttt{ataque,decaimiento,sostenido,liberacion}), en segundos exactos; se usó
+        la coma porque la barra ya significa fracción.
+  \item Las voces se leyeron de la edición de André y se contrastaron con la partitura
+        coral moderna. Órgano y bajos \emph{doblan al bajo vocal} (suposición; no se
+        transcribió su pentagrama aparte). Afinación provisional: La4 = 440 Hz.
+  \item Matrix\_Player decodifica \texttt{.nava} (prueba: PCM idéntico al renderizador),
+        pero su biblioteca solo indexa \texttt{.flac} y \texttt{.wav}; por eso hay además
+        un WAV en \texttt{dist/biblioteca\_matrix/} (ignorado por git).
+  \item Cambios hechos en Matrix\_Player y \texttt{audio\_engine}: \textbf{sin commit}
+        (el árbol de Matrix\_Player tiene otros cambios del autor).
+\end{itemize}
+
+\section*{Autorrevisión}
+Cobertura del diseño: estéreo (5), formato (3), renderizador exacto (4), piezas
+musicales (6), enganche con el motor (8), pieza (9), éxito (10), y pruebas del
+diseño en las tareas 2 a 7. Los nombres coinciden entre tareas
+(\texttt{Document}, \texttt{Tone}, \texttt{render}, \texttt{nava\_*}). Pendiente
+de decidir por el autor: la sintaxis final de las palabras clave (propuesta en la
+tarea 3).
+
+\end{document}

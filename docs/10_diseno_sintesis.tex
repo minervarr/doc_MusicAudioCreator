@@ -1,0 +1,252 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fancyvrb,amsmath}
+\geometry{margin=2.2cm}
+\title{Diseño de la síntesis electrónica\\\large Formato \texttt{.nava} versión 1, etapa 1}
+\date{2026-12-16}
+\begin{document}\maketitle
+
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep}{\textbf{Aviso (mensajes 56 y 57, 2026-12-16).} Regla permanente: \emph{nada de valores
+discretos, todo continuo} (\texttt{docs/11}). Los bloques de este diseño que se calculan por muestras (PolyBLEP en \texttt{onda}, filtro
+discreto, distorsión sobremuestreada con FIR, ruido por muestras) se van a \textbf{erradicar} y redefinir como funciones continuas: ver
+\texttt{docs/16}, sección 3. La \texttt{v2-electronica} queda congelada tal como se oyó; una versión nueva usará los bloques continuos.}}
+
+\section*{Por qué}
+El autor oyó la versión 1 del \emph{Lacrimosa} (mensaje 28): la armonía y el sentimiento
+están, pero «carece del alma de un instrumento», y pidió más control sobre el sonido, de manera
+\emph{puramente electrónica} (graves, distorsión). Hoy un tono es una suma fija de armónicos con una
+envolvente de volumen: dentro de la nota nada se mueve. El alma de un sonido electrónico está en
+lo que cambia \emph{dentro} de la nota. El autor aprobó (mensaje 30) hacerlo por etapas.
+
+\section*{Principios que se conservan}
+\begin{itemize}
+  \item \textbf{Archivos antiguos intactos.} Un archivo \texttt{NAVA 0} se lee y suena exactamente
+        igual que antes (la versión~1 de la pieza está congelada). Las claves nuevas solo valen con la
+        cabecera \texttt{NAVA 1}.
+  \item \textbf{Pocas piezas generales que se combinan}, nunca un catálogo de sonidos sueltos.
+  \item \textbf{Sin estado oculto entre llamadas}: el sonido de la muestra \emph{n} depende solo del
+        archivo, de la frecuencia de muestreo y de \emph{n}. Lo que necesita memoria (filtro, vibrato) se
+        recalcula desde el inicio del tono, que arranca desde el silencio.
+  \item \textbf{Estéreo nativo, sin dependencias externas, solo la biblioteca estándar.}
+\end{itemize}
+
+\section*{Cadena de un tono}
+\begin{center}osciladores (con \emph{unison} y sub) $\to$ filtro $\to$ distorsión $\to$
+envolvente de volumen $\to$ posición estéreo\end{center}
+Los moduladores (\texttt{lfo}, \texttt{curva}) mueven cualquier parámetro de esa cadena en el tiempo.
+Un tono con \texttt{onda=} usa esta cadena; un tono sin ella usa los armónicos de siempre.
+
+\section*{Claves nuevas del tono (\texttt{NAVA 1})}
+\footnotesize
+\textbf{AVISO (mensajes 69 y 70): este dise\~no describe el motor \emph{por muestras} que se RETIR\'O.} \texttt{distorsion} y \texttt{onda=ruido} est\'an erradicadas y el programa las rechaza; el resto de la sintaxis se conserva pero suena en silencio hasta redefinirse continua (\texttt{docs/18}). Lo que sigue es registro hist\'orico de la v2.
+
+\begin{longtable}{@{}p{3.1cm}p{4.2cm}p{8.3cm}@{}}
+\textbf{Clave} & \textbf{Valores} & \textbf{Qué hace}\\\hline
+\texttt{onda} & \texttt{senoidal sierra cuadrada triangular ruido} & Forma de onda. Sierra y cuadrada se suavizan en sus saltos (PolyBLEP) para que no suenen a aliasing. El ruido es blanco y determinista. Activa la cadena de síntesis.\\
+\texttt{ancho} & 0.05 a 0.95 (0.5) & Ancho de pulso de la cuadrada.\\
+\texttt{unison} & 1 a 16 (1) & Número de copias de la onda, levemente desafinadas entre sí (sonido ancho). Se normaliza por $1/\sqrt{N}$.\\
+\texttt{desafinacion} & centésimas (0) & Separación de las copias: van de $-d$ a $+d$.\\
+\texttt{sub} & amplitud $\ge 0$ (0) & Seno una octava por debajo (el grave de los bajos electrónicos).\\
+\texttt{filtro} & \texttt{pasabajos pasaaltos pasabanda} & Filtro resonante (variable de estado).\\
+\texttt{corte} & Hz (1000) & Frecuencia de corte del filtro.\\
+\texttt{resonancia} & Q $\ge 0.5$ (0.707) & Resonancia; alta suena a silbido.\\
+\texttt{distorsion} & \texttt{decibelios[:tipo]}, tipo \texttt{suave} (tanh), \texttt{dura} (recorte) o \texttt{pliegue} & Ganancia de entrada a la distorsión; se divide para no cambiar el nivel de forma brusca. Con distorsión el tono se calcula a 4 veces la frecuencia de muestreo y se reduce con un filtro FIR (menos aliasing).\\
+\texttt{lfo} & \texttt{destino:frecuencia:profundidad[:forma]} & Oscilador lento bipolar ($\pm$profundidad). Forma: \texttt{senoidal triangular cuadrada sierra}. Se puede repetir la clave.\\
+\texttt{curva} & \texttt{destino:ataque,decaimiento,sostenido,liberacion:profundidad} & Una envolvente (en segundos) por la profundidad. Con ataque 0 y sostenido 0 sirve de \emph{glide} o de golpe inicial. Se puede repetir.\\
+\end{longtable}
+\normalsize
+\textbf{Destinos} de \texttt{lfo} y \texttt{curva}: \texttt{tono} (centésimas: vibrato y glide), \texttt{volumen} (dB:
+trémolo), \texttt{corte} (octavas: el barrido del filtro), \texttt{ancho} (ancho de pulso), \texttt{posicion}
+(estéreo), \texttt{drive} (dB de distorsión). Las contribuciones de varias claves se suman.
+
+\section*{Ejemplo}
+\begin{Verbatim}[frame=single,fontsize=\small]
+NAVA 1
+unidad 5/12
+# bajo sucio: sierra con sub, filtro que se abre y se cierra, distorsion
+tono inicio=0 duracion=24 frecuencia=146.83 volumen=-18
+     onda=sierra unison=3 desafinacion=8 sub=0.8
+     filtro=pasabajos corte=250 resonancia=3
+     curva=corte:1/2,1,0.3,1/2:2.5      # la nota abre el filtro 2.5 octavas
+     distorsion=14:suave
+     lfo=tono:5:12                      # vibrato lento de 12 centesimas
+     envolvente=1/20,1/10,0.9,1/4
+\end{Verbatim}
+
+\section*{Límites que conviene conocer}
+\begin{itemize}
+  \item Un tono con filtro o vibrato se recalcula desde su inicio cada vez que se pide un tramo:
+        es exacto pero cuesta más en tonos muy largos. Si hiciera falta, se añade después una caché
+        (sin cambiar el resultado).
+  \item El filtro y la distorsión trabajan en muestras: el resultado cambia ligeramente con la frecuencia
+        de muestreo (no es «calidad infinita» exacta como la suma de senos). Es una concesión
+        consciente de esta etapa.
+  \item El filtro de reducción (4$\times$) deja un rebasamiento pequeño, de del orden de 1\,\% (1,1\,\% medido) (efecto Gibbs), sobre señales muy recortadas. El renderizador avisa si la suma pasa de 1.0, como siempre.
+  \item Etapa 2 (no hecha): reverb, eco y coro en el bus; \emph{sidechain}; reducción de bits; dispersión
+        estéreo de las copias de \emph{unison}; afinación justa.
+\end{itemize}
+
+\section*{Decisiones de implementación y limitaciones (\texttt{src/synth.cc})}
+\textbf{Criterio general.} Elegí la \emph{síntesis sustractiva clásica} (osciladores $\to$ filtro $\to$ distorsión
+$\to$ volumen) porque es el vocabulario más conocido de la música electrónica y se combina de forma general, sin
+catálogo de sonidos. Las decisiones salen de cuatro restricciones: solo biblioteca estándar; el renderizador
+responde «dame las muestras $n$ a $m$» sin estado oculto (el reproductor salta y repite); resultado
+determinista; y una primera etapa realista. \textbf{Ninguna decisión fue juzgada todavía por el oído del autor}:
+las pruebas comprueban propiedades (afinación, atenuación, determinismo), no calidad musical.
+
+\subsection*{Por qué cada pieza es como es}
+\begin{itemize}
+  \item \textbf{Sierra y cuadrada con PolyBLEP.} Sumar armónicos hasta Nyquist a 96~kHz y 55~Hz serían cientos de
+        senos por muestra. PolyBLEP corrige solo los saltos: barato y con poco aliasing. La \textbf{triangular es ingenua}
+        (sin corrección): sus armónicos caen como $1/n^2$ y el aliasing es pequeño.
+  \item \textbf{Fase inicial en cero} en la primera copia: cada nota nace igual (golpe reproducible). Las demás copias
+        del \emph{unison} nacen con fase pseudoaleatoria \emph{determinista} (a partir del número de tono), para que no
+        suenen en bloque como una sola.
+  \item \textbf{Unison: copias repartidas linealmente de $-d$ a $+d$ centésimas, ganancia $1/\sqrt N$.} Lineal por
+        simplicidad; $1/\sqrt N$ supone copias sin correlación y mantiene el volumen parecido al cambiar $N$.
+  \item \textbf{Sub: seno puro una octava abajo}, con su propia fase. El grave limpio que sostiene a un bajo; si se
+        quiere sucio, la distorsión lo ensucia.
+  \item \textbf{Ruido blanco por función de dispersión (splitmix64) del índice de muestra.} Sin estado, así que cualquier
+        tramo se reproduce exacto y no hay semilla que guardar.
+  \item \textbf{Filtro de variable de estado TPT (12~dB por octava).} Es estable aunque el corte se modifique en cada
+        muestra (el barrido), da pasabajos, pasaaltos y pasabanda con un solo código y es barato. Corte limitado a
+        $5$~Hz--$0{,}45\,f_s$ y $Q\ge 0{,}5$. El corte se modula en \textbf{octavas} (lo que el oído percibe como
+        proporcional), el volumen en dB y la afinación en centésimas.
+  \item \textbf{Distorsión sin memoria (waveshaper), normalizada.} \texttt{suave} es $\tanh(gx)/\tanh(g)$, \texttt{dura} recorta
+        a $\pm1$ y \texttt{pliegue} refleja la onda con $\sin(\tfrac{\pi}{2}gx)$. La normalización hace que más
+        \emph{drive} dé más densidad y no más volumen (así no se pasa de 1,0 sin querer); el volumen final se controla aparte.
+  \item \textbf{Sobremuestreo $4\times$ solo con distorsión}, reducido con FIR de ventana Blackman (65 coeficientes):
+        la distorsión genera armónicos nuevos que, sin sobremuestreo, se pliegan como aliasing audible.
+  \item \textbf{Moduladores sumados linealmente} en su unidad natural, y el \emph{lfo} nace en fase 0 con el tono.
+  \item \textbf{Tonos con memoria (filtro, vibrato) recalculados desde su inicio} en cada tramo: la única forma de mantener
+        el renderizador sin estado oculto con un filtro recursivo. Costoso en tonos largos; una caché futura no cambiaría el resultado.
+\end{itemize}
+
+\subsection*{Limitaciones reconocidas (y por qué)}
+\begin{enumerate}
+  \item \textbf{Sin seguimiento de tecla en el filtro.} El corte es fijo por tono, no sigue la altura de la nota: una
+        nota aguda suena más oscura que una grave con la misma receta. Falta por no complicar la etapa 1; es probablemente
+        la carencia que más se oye en la v2.
+  \item \textbf{Dependencia de la frecuencia de muestreo.} El filtro, la distorsión y el ruido se calculan en muestras:
+        a 48 y a 96~kHz no dan exactamente lo mismo (el ruido es otro). No es la «calidad infinita» exacta de la suma de
+        senos; es una concesión consciente.
+  \item \textbf{Distorsión simétrica y sin sesgo}: solo añade armónicos impares sobre una onda simétrica; no hay
+        asimetría (armónicos pares, calidez de válvula) ni filtro antes o después. La normalización quita la sensación
+        de «más fuerte» que a veces se busca.
+  \item \textbf{Aliasing residual de la distorsión}: el FIR no es una pared; un recorte duro produce armónicos sin límite
+        y algo se cuela. El mismo filtro rebasa $\approx1{,}1$\,\% (Gibbs, medido).
+  \item \textbf{Cadena fija}: oscilador $\to$ filtro $\to$ distorsión $\to$ volumen. No hay distorsión antes del filtro,
+        ni filtros en serie o paralelo, ni FM, modulación en anillo, tablas de onda ni muestras.
+  \item \textbf{Filtro de 12~dB por octava, sin ganancia automática}: una resonancia alta (la del órgano de la v2 es 3,5)
+        puede subir el nivel cerca del corte; no está compensado.
+  \item \textbf{Moduladores simples}: 4 formas de \emph{lfo} sin retardo ni entrada gradual ni aleatoriedad; no se
+        modula un modulador; las envolventes son lineales (no exponenciales como en muchos sintetizadores).
+  \item \textbf{Sin separación estéreo del \emph{unison}} (etapa 2) y sin vigilancia de Nyquist con vibrato o desafinación fuertes.
+  \item \textbf{Una nota agudísima} ($f\ge f_s/2$) se omite entera con aviso.
+\end{enumerate}
+
+\section*{Auditoría contra las reglas del mensaje 34}
+\textbf{Reglas nuevas del autor.} (1) Todo dentro del programa: ninguna dependencia externa, tampoco de
+técnicas ajenas a las que se «dependa». (2) Calidad audiófila: no se normaliza ni se reduce el rango dinámico
+por defecto, se permite sobrepasar la escala completa («no me importa si sangra») y cualquier normalización,
+limitación o compresión es \emph{opción configurable}, nunca el comportamiento de fábrica.
+
+\textbf{PolyBLEP no es un programa ni una biblioteca de Python}: es el nombre de una técnica publicada (un escalón
+corregido con un polinomio). En \texttt{synth.cc} son seis líneas escritas aquí (\texttt{polyblep}); no se importa
+nada. Lo único que entra de fuera es la biblioteca estándar de C++ (\texttt{<cmath>}). Aun así se reemplaza, por la
+razón de abajo.
+
+\textbf{Aliasing medido} (FFT con ventana Blackman--Harris; nivel del mayor componente no armónico respecto del
+fundamental; fundamental de 3001~Hz a 48~kHz salvo que se indique):
+\begin{center}\small\begin{tabular}{lr}
+sierra (PolyBLEP) 3001~Hz & $-28{,}8$~dB\\ cuadrada 3001~Hz & $-58{,}9$~dB\\ triangular 3001~Hz & $-59{,}0$~dB\\
+sierra 110~Hz / 440~Hz / 1046~Hz (a 96~kHz) & $-63{,}8$ / $-51{,}9$ / $-44{,}6$~dB\\
+sierra con distorsión suave 12~dB & $-38{,}5$~dB\\ senoidal con distorsión dura 24~dB & $-53{,}3$~dB
+\end{tabular}\end{center}
+Para 24~bits el listón es $-144$~dB. \textbf{Ninguna forma de onda no sinusoidal ni la distorsión alcanza lo
+audiófilo hoy.}
+
+\begin{longtable}{@{}p{3.4cm}p{2.2cm}p{9.6cm}@{}}
+\textbf{Pieza} & \textbf{¿Cumple?} & \textbf{Motivo y arreglo propuesto}\\\hline
+Seno & Sí & Fase exacta y error de doble precisión.\\
+Sierra y cuadrada & No & PolyBLEP deja aliasing de $-29$ a $-64$~dB. Arreglo: suma de armónicos hasta Nyquist, por recurrencia de fasores (una multiplicación compleja por armónico), exacta y sin técnicas ajenas.\\
+Triangular & No & Es ingenua. Mismo arreglo (armónicos impares con $1/k^2$).\\
+Ruido & Parcial & Determinista, pero cambia con la frecuencia de muestreo. Arreglo: generarlo a una tasa de referencia fija y limitarlo en banda.\\
+Filtro & Parcial & Es de 12~dB y estable, pero trabaja a la frecuencia de salida: el resultado varía con ella cerca de Nyquist. Arreglo: calcularlo sobremuestreado (configurable).\\
+Distorsión & No & Aliasing de $-38$ a $-53$~dB; el FIR de 65 coeficientes solo da unos $-74$~dB. Arreglo: sobremuestreo configurable (4, 8, 16$\times$) con FIR de ventana Kaiser de rechazo $\ge 144$~dB y, en el recorte duro, integral antiderivada.\\
+Normalizaciones & No & $1/\sqrt N$ del \emph{unison} y la división por $\tanh(g)$ de la distorsión suave reducen o fijan el rango: pasan a ser opciones (\texttt{normalizar=}), apagadas por defecto.\\
+Salida WAV 24 bits & No & Recorta a $\pm1$. Arreglo: WAV de 32 bits en coma flotante (guarda valores mayores que 1) por defecto, y un recorte o limitación solo si se pide.\\
+Renderizador general & Sí & Suma en doble precisión y no recorta: solo avisa si el pico pasa de 1,0.\\
+Modulación, envolventes & Sí & No alteran el rango; son efectos pedidos por el autor.\\
+\end{longtable}
+
+\section*{Filosofía de máster: diseño revisado de la etapa 1b (mensaje 35)}
+\textbf{Principio.} El \texttt{.nava} describe una música como \emph{función continua del tiempo}. La frecuencia de
+muestreo, la profundidad y el formato son propiedades de la \emph{exportación}, no del sonido. Por eso:
+\begin{itemize}
+  \item \textbf{El aliasing es un problema de la tasa de destino, no del oscilador.} Un oscilador ideal es una serie de
+        Fourier. Se define como tal y el renderizador incluye \emph{exactamente} los armónicos que la tasa pedida puede
+        representar (los que quedan bajo Nyquist). Con una tasa mayor entran más armónicos y el resultado converge a la
+        función ideal. Es lo que ya hace el seno de la versión~0 y lo que \textbf{PolyBLEP no hace}: PolyBLEP (2007, con
+        raíces en técnicas de 1996 a 2001) es una aproximación barata pensada para tiempo real y para una tasa PCM fija;
+        acepta aliasing a cambio de coste, justo lo contrario de un máster.
+  \item \textbf{Osciladores nuevos, propios (etapa 1b):} sierra, cuadrada (con ancho) y triangular como series de
+        Fourier exactas con coeficientes analíticos, calculadas por recurrencia de fasores (una multiplicación compleja
+        por armónico; en cada muestra se parte de un seno y un coseno nuevos, así no se acumula error). El coste crece
+        con el número de armónicos, así que es un renderizado sin tiempo real; se reparte entre núcleos con
+        \texttt{std::thread} (biblioteca estándar).
+  \item \textbf{No linealidades (distorsión) no tienen forma exacta general.} Un recorte o un \texttt{tanh} producen armónicos
+        infinitos. Para ellas el compromiso es un \emph{límite garantizado y configurable}: sobremuestreo 4, 8 o 16$\times$
+        con filtro Kaiser de rechazo $\ge144$~dB y, en el recorte, integral antiderivada. Solo el pliegue de un seno puro
+        tiene serie exacta (funciones de Bessel); queda como mejora futura.
+\end{itemize}
+
+\textbf{PCM, DSD y DXD.}
+\begin{itemize}
+  \item \textbf{DSD} es 1 bit a 2,8224~MHz (DSD64) o más (DSD128: 5,6448~MHz, DSD256: 11,2896~MHz, DSD512: 22,5792~MHz),
+        con ruido de cuantización empujado fuera de la banda audible (modelado de ruido). Su Nyquist es enorme, así que el
+        aliasing de un oscilador casi desaparece \emph{si se sintetizara a esa tasa}, pero sumar armónicos a 22~MHz es
+        inviable. DSD no se edita ni se procesa en 1 bit: se genera a partir de un máster intermedio de alta tasa mediante
+        un modulador sigma-delta (propio, hito H6). Su techo es su propio ruido, no nuestra síntesis.
+  \item \textbf{DXD} es PCM a 352,8~kHz (8 $\times$ 44,1~kHz), normalmente de 24 bits (también en coma flotante de 32), el formato de edición de DSD. A
+        352,8~kHz hay mucho más margen que a 96~kHz: el mismo PolyBLEP, que dejaba $-45$~dB de aliasing a 96~kHz, deja
+        unos $-100$~dB en la banda audible a 352,8~kHz (medido). Más margen, pero sin llegar a $-144$~dB: solo el
+        oscilador exacto lo resuelve a cualquier tasa.
+  \item \textbf{Familia de tasas.} Para DXD y DSD conviene la familia de 44,1~kHz (88,2; 176,4; 352,8; 705,6), porque
+        la conversión a DSD64 es entera (2,8224~MHz = 8 $\times$ 352,8~kHz $\times$ 1). Los 96~kHz usados hasta ahora son de la
+        familia de 48~kHz y no encajan con DSD.
+  \item \textbf{Exportación «máxima real».} Un WAV de coma flotante de 32 bits (24 bits de mantisa, guarda valores $>1$) y
+        otro de 64 bits (53 bits), más un preajuste \texttt{dxd} (352,8~kHz). El de 64 bits conserva todo lo que calcula el motor.
+\end{itemize}
+
+\textbf{Precisión numérica} (medida en esta máquina). \texttt{double}: 53 bits, $\varepsilon=2{,}2\cdot10^{-16}$
+($-313$~dB). \texttt{long double}: 64 bits ($-379$~dB). \texttt{\_\_float128}: 113 bits (incluido en el compilador, pero
+emulado por software y sus funciones matemáticas piden \texttt{libquadmath}). Bibliotecas de precisión arbitraria
+(MPFR, GMP, Boost.Multiprecision) existen, pero rompen la regla de no depender de nada ajeno. La recurrencia de 4000
+armónicos acumula, en \texttt{double}, un error de $-258$~dB. Conclusión: \texttt{double} ya supera en más de $110$~dB lo que
+puede guardar cualquier contenedor (24 bits: $-144$~dB; DSD: techo de ruido propio); \textbf{más precisión no aportaría
+nada audible ni medible a la salida}. El tiempo y la fase fija ya son exactos (racionales y enteros de 128 bits) y la fase
+acumulada usa \texttt{long double}. La mejora real está en el algoritmo, no en los bits.
+
+\textbf{Etapa 1b revisada (a implementar con el visto bueno):} (1) osciladores de Fourier exactos, sin PolyBLEP;
+(2) distorsión con sobremuestreo y filtro de rechazo configurables; (3) filtro y ruido independientes de la tasa
+(sobremuestreo, ruido a tasa de referencia y limitado en banda); (4) sin normalizaciones por defecto
+(\texttt{normalizar=} opcional); (5) exportación WAV de 32 y 64 bits en coma flotante y preajuste DXD, con recorte
+o limitación solo si se piden; (6) reparto del cálculo entre núcleos.
+
+
+\section*{Pruebas previstas}
+Analizador de errores (claves, rangos, \texttt{NAVA 0} rechaza claves nuevas); un tono \texttt{NAVA 0} da
+las mismas muestras que antes; renderizar por tramos da lo mismo que renderizar de una vez; el filtro
+pasabajos atenúa lo agudo; la distorsión acota el pico; el ruido es determinista; el ejemplo
+electrónico no supera 1.0.
+
+\section*{Reinterpretación electrónica (versión 2 del \emph{Lacrimosa})}
+Las \emph{mismas notas} leídas del MusicXML, con otro diseño de sonido (generador
+\texttt{tools/transcripcion/lacrimosa\_electronica.py}, registrada con \texttt{tools/versiones.py}):
+bajo y órgano como sub-grave con distorsión; cuerdas como sierras anchas con el filtro cerrado que se
+abre con el \emph{cresc.} del compás 7; voces como colchones de pulso con vibrato lento; un soplo de ruido
+filtrado que sube hacia el compás 8. La versión 1 fiel no se toca.
+\end{document}

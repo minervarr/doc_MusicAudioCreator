@@ -1,0 +1,51 @@
+// Optional GPU path for the inner loop of the additive synthesis (docs/18 phase 4, author's decision: double-single).
+// The GPU only runs the harmonic sum of SynthTone::osc_block; the function, its definition, the tables and the modulator loop
+// stay as they are. If there is no GPU, no Vulkan or no fp32 compute, create() returns nullptr and the CPU path is used.
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace nava::detail {
+
+struct GpuBatch {
+    std::uint32_t copies = 1;                 // unison copies (same for every record)
+    std::vector<float> rf;                    // per record: 8 + 4*copies floats (see shaders/synth_harm.comp)
+    std::vector<std::uint32_t> ri;            // per record: 1 + copies
+    std::vector<std::uint32_t> jobs;          // per job: table offset (floats), stride, use_q
+    std::vector<float> tab;                   // tables of every job
+    std::size_t count = 0;                    // records
+    bool fast = false;                        // fp32 coefficients (formats whose floor is far above fp32), see the shader
+};
+
+struct GpuPending;   // a submitted batch (opaque)
+
+class GpuSynth {
+public:
+    // Opens the best discrete GPU. `why` explains a refusal (shown as a warning, never silent). Never lavapipe.
+    static std::unique_ptr<GpuSynth> create(std::string& why);
+    ~GpuSynth();
+    const std::string& device_name() const;
+    // Blocking and thread-safe (one batch at a time on the device). out gets (hi, lo) per record.
+    static constexpr std::uint32_t kParts = 4;   // invocations per record
+    // out gets kParts (hi, lo) pairs per record, to be summed by the caller
+    bool run(const GpuBatch& b, std::vector<float>& out, std::string& error);
+    // Asynchronous: submit returns at once; wait blocks until that batch is done (out as in run). A thread can submit many batches
+    // (one per tone) and only then wait, so it is not chained to the latency of each round trip.
+    std::shared_ptr<GpuPending> submit(GpuBatch&& b);
+    bool wait(const std::shared_ptr<GpuPending>& p, std::vector<float>& out, std::string& error);
+private:
+    GpuSynth();
+    struct Impl;
+    std::unique_ptr<Impl> p_;
+};
+
+// double -> (hi, lo) with hi + lo == v to about 2^-48 relative
+inline void to_ds(double v, float* out) {
+    const float hi = static_cast<float>(v);
+    out[0] = hi;
+    out[1] = static_cast<float>(v - static_cast<double>(hi));
+}
+
+}  // namespace nava::detail

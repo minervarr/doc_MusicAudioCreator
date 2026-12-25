@@ -1,0 +1,84 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array}
+\geometry{margin=2.2cm}
+\title{Lectura digital de la edición de André\\\large Lacrymosa, compases 1--8 (MusicXML)}
+\date{2026-12-16}
+\begin{document}\maketitle
+
+\section*{Qué es}
+\texttt{assets/lacrimosa\_andre.musicxml} es la reconstrucción digital de los compases 1 a 8,
+hecha sobre el escaneo de la edición de André (\texttt{assets}, PDF páginas 55 y 56; folios
+impresos 45 y 46), \emph{no} sobre la tabla vieja \texttt{tools/transcripcion/lacrimosa\_c1\_8.py}.
+Es la fuente que se debe leer en vez del PDF (de 166~MB). Se eligió MusicXML y no kern porque
+conserva más información (decisión del autor, mensaje 24: no perder detalle respecto del PDF).
+
+\section*{Cómo se construyó y verificó}
+\begin{enumerate}
+  \item \textbf{Lectura a ojo con zoom} de cada pauta, voz por voz (primera pasada).
+  \item \textbf{Medición por píxeles} con \texttt{tools/transcripcion/medir\_alturas.py}: halla las
+        cinco líneas de cada pauta, aísla las cabezas de nota por apertura morfológica y calcula la
+        altura (letra y octava) con la clave impresa; la compara con el MusicXML. Esta medición
+        destapó errores que la lectura a ojo no veía.
+  \item \textbf{Zoom a mano} de las notas que la medición no resuelve (cabezas sobre líneas
+        adicionales, junto a una alteración o sobre una mancha del escaneo).
+  \item \textbf{Cotejo estructural con el manuscrito de Viena} (Mus.Hs.19057, pp.~71--72). La foto
+        es de 1292 píxeles de ancho y la letra es a mano: sirve para confirmar estructura y
+        matices, no para leer cada nota.
+\end{enumerate}
+La alteración de cada nota se confirma a la vista (la medición solo da letra y octava).
+Las plicas se miden también por píxeles (\texttt{plicas\_andre.json}) y se guardan solo para las
+cabezas que el detector alinea con certeza con una nota del MusicXML.
+
+\section*{Qué contiene}
+Doce partes: las ocho tocadas con las claves impresas (sol, sol, do 3.\textsuperscript{a},
+do 1.\textsuperscript{a}, do 3.\textsuperscript{a}, do 4.\textsuperscript{a}, fa, fa) y las
+\textbf{cuatro pautas en blanco sin rótulo} de la edición (entre la viola y el canto), con
+silencios ocultos. Además: 12/8, armadura de un bemol, notas, silencios, ligaduras de unión (con su
+orientación, arriba o abajo) y de fraseo, vigas de las corcheas, dirección de plicas (147), letra
+completa con sílabas, \emph{p} de entrada (compás 1 en cuerdas, compás 3 en voces y órgano),
+\emph{cresc.} en el compás 7 (cinco pautas), saltos de página y de sistema, y los textos impresos:
+título \emph{LACRYMOSA.}, número 33, folios (45) y (46) y números de plancha 5246 y 5247.
+
+\section*{Estado de verificación por voz}
+\footnotesize
+\begin{longtable}{@{}p{2.6cm}p{3.2cm}p{9.8cm}@{}}
+\textbf{Parte} & \textbf{Estado} & \textbf{Detalle}\\\hline
+Violini I & Verificado & Medido y a zoom. C6 con becuadro impreso (la duda anterior queda resuelta).\\
+Violini II & Verificado & Las 8 alturas coinciden con la medición.\\
+Viola & Verificado & Medido y a zoom (el A3 del compás 2 a zoom).\\
+Canto & Verificado & Medido (compases 3--8) y a zoom donde el detector no llega (F5 del compás 3, E5 y A5 del 7--8). Última nota del compás 8: A4, confirmada.\\
+Alto & Verificado & \textbf{Corrección}: el compás 8 es G4, C5, C5, C\#5 (la tabla vieja decía D5, D5). Medido y confirmado a zoom.\\
+Tenore & Verificado salvo una nota & \textbf{Corrección} al compás 4: A3 de 5 corcheas, luego F3 en la corchea 5, B3 en la 6 y A3 en la 9 (la tabla vieja lo tenía una corchea antes). La \textbf{4.\textsuperscript{a} nota del compás 6 (B3)} queda sobre una mancha: se lee B3 natural por la alteración y el acorde, pero la medición dio C4 con residuo alto. Única nota dudosa (en rojo).\\
+Basso & Verificado & \textbf{Corrección} al compás 3: la segunda nota es A2 (no D3). Compás 6 y última nota del compás 8 (A3) confirmados (la sospecha de G3 se descartó).\\
+Organo / Bassi & Verificado & Pauta propia, \textbf{no dobla al bajo} en los compases 3--4 (D3, F3, E3, A2) y con negras, no corcheas. Primera nota del compás 3 (D3) por simetría con el compás 4, medido. Última nota del compás 8: A2, confirmada.\\\hline
+\end{longtable}
+\normalsize
+
+\section*{El \texttt{.nava} ya sigue esta lectura}
+Desde 2026-12-16T05:03Z \texttt{examples/lacrimosa/v1-fiel.nava} se genera \emph{leyendo este MusicXML}
+(\texttt{tools/transcripcion/lacrimosa\_c1\_8.py}, sin tabla propia). Se corrigieron: alto c.~8,
+tenor c.~4, bajo c.~3 y la pauta de órgano (figura y duraciones propias). Se añadió el
+\emph{cresc.} del compás 7 en las cinco pautas (canto, alto, tenor, bajo y órgano) como subida
+escalonada de $+6$~dB hasta el final del compás 8; \textbf{ese valor es una elección provisional}
+(el original no marca el punto de llegada). Los volúmenes base bajaron 2~dB para no pasar de 1.0.
+\texttt{comparar\_musicxml\_nava.py} da 0 diferencias y \texttt{check} pasa. Queda que el autor lo oiga.
+
+\section*{Lo que no captura (y por qué)}
+\begin{itemize}
+  \item Posición y tamaño exactos de cada signo en la hoja (maquetación) y la grafía a mano del
+        manuscrito: ningún formato digital de partitura guarda eso; el PDF sigue siendo la prueba original.
+  \item Tempo: no hay ninguno impreso en estas páginas.
+  \item Lectura nota por nota del manuscrito de Viena: la imagen es demasiado pequeña.
+  \item Una sola duda abierta: el B3 del tenor, compás 6 (arriba).
+\end{itemize}
+
+\section*{Regenerar}
+\texttt{python3 -I tools/transcripcion/lacrimosa\_musicxml.py > assets/lacrimosa\_andre.musicxml}\\
+\texttt{python3 -I tools/transcripcion/comparar\_musicxml\_nava.py assets/lacrimosa\_andre.musicxml examples/lacrimosa/v1-fiel.nava}\\
+Medición de un escaneo: \texttt{medir\_alturas.py pagina.png --k 9 --claves G2,G2,C3,-,-,-,-,C1,C3,C4,F4,F4
+--xml assets/lacrimosa\_andre.musicxml --mapa 0:P1,1:P2,2:P3,7:P4,8:P5,9:P6,10:P7,11:P8 --compases 1-6}
+(las imágenes se extraen con \texttt{pdfimages -png}).
+\end{document}

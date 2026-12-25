@@ -1,0 +1,243 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\geometry{margin=2.2cm}
+
+\title{Mapa de ruta: de la idea creativa a lo real\\
+\large musicAudioCreator}
+\author{Nerio y Claude}
+\date{Creado el 2026-12-16 (documento vivo)}
+
+\begin{document}
+\maketitle
+
+\section{Para qué sirve este mapa}
+El autor pidió un documento donde las ideas puedan ser \emph{creativas} y, a la
+vez, \emph{realistas}. Este mapa es ese lugar. Cada idea recorre el mismo camino:
+
+\begin{enumerate}
+  \item \textbf{Sueño}: se escribe sin límites, aquí o en el libro. Nada es
+        demasiado loco.
+  \item \textbf{Pregunta realista}: qué tendría que ser cierto para que suene.
+  \item \textbf{Experimento mínimo}: lo más pequeño que se puede construir u
+        oír para averiguarlo.
+  \item \textbf{Resultado}: qué se aprendió, escuchando y midiendo. La idea
+        queda \emph{aterrizada}, cambia, o se descarta sin culpa.
+\end{enumerate}
+
+Estados de una idea: \textbf{Sueño} (solo pensada), \textbf{En prueba} (hay un
+experimento en marcha), \textbf{Aterrizada} (funciona y se oyó),
+\textbf{Descartada} (se aprendió algo y se dejó).
+
+Este documento se actualiza al avanzar. Las decisiones firmes viven en
+\texttt{01\_handoff.tex}; lo que se pospone, en \texttt{03\_pendientes.tex}.
+
+\section{El norte: lo que no se negocia}
+\begin{itemize}
+  \item \textbf{Calidad infinita}: lo que se crea es una fuente, no una copia
+        con resolución fija. Como el SVG frente a un PNG.
+  \item \textbf{Tiempo exacto}: el tiempo es una fracción, no un número de
+        muestra.
+  \item \textbf{Estéreo nativo} desde el primer día.
+  \item \textbf{Todo propio}: C++ con solo la biblioteca estándar, formato
+        \texttt{.nava} desde cero, sin bibliotecas externas.
+  \item \textbf{Solo Linux ahora}; las ganas de multiplataforma quedan anotadas.
+  \item \textbf{Lo importante es que suene}: el archivo es el medio; la música
+        es el fin.
+  \item \textbf{La emoción es la prueba final}: el autor escucha y juzga.
+\end{itemize}
+
+\section{Mapa de ideas}
+\begingroup\small\raggedright
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.8cm}
+                  >{\raggedright\arraybackslash}p{3.7cm}
+                  >{\raggedright\arraybackslash}p{4.6cm}
+                  >{\raggedright\arraybackslash}p{3.7cm}
+                  >{\raggedright\arraybackslash}p{1.8cm}}
+\toprule
+\textbf{Id} & \textbf{Idea creativa} & \textbf{Versión realista} &
+\textbf{Primer experimento} & \textbf{Estado}\\
+\midrule\endhead
+I1 & El audio como fuente ``vectorial'' de calidad infinita (\texttt{.nava}).
+   & Un texto que describe funciones del tiempo; se calcula a la frecuencia que
+     se pida, solo al reproducir o exportar.
+   & Tono estéreo de punta a punta (H1). & En prueba\\
+I2 & El tiempo no son muestras, son fracciones exactas.
+   & Enteros y aritmética exacta; la fase se calcula con enteros.
+   & Prueba de no deriva a $10^6$ segundos (H1). & En prueba\\
+I3 & Un reproductor que entrega la mejor calidad que el dispositivo permita.
+   & Un decodificador \texttt{.nava} en \texttt{audio\_engine} que pide el
+     formato óptimo con \texttt{onOutputFormat()}.
+   & Oír el tono en la UMC204 (H1). & Sueño\\
+I4 & ¿Se transmite la misma emoción que el \emph{Lacrimosa} original?
+   & Transcribir el pasaje del llanto y escucharlo; anotar qué cambia y por qué.
+   & Pasaje transcrito, escuchado y comentado (H3). & Sueño\\
+I5 & Separar \emph{qué se toca} de \emph{cómo suena}: cambiar timbre, espacio y
+     tiempo de una obra sin tocar sus notas.
+   & Capas distintas dentro de \texttt{.nava}: eventos, timbre, posición.
+   & Dos versiones del mismo pasaje, notas idénticas (H4). & Sueño\\
+I6 & Del espacio lateral al espacio 3D.
+   & Lateral ya (posición). Luego retardo entre oídos, filtrado de oreja
+     (HRTF) y reverberación; fiable solo en parte.
+   & Retardo entre oídos aplicado a un sonido (después de H3). & Sueño\\
+I7 & ¿Y si la afinación de Mozart no es la nuestra?
+   & Frecuencias exactas como fracciones; comparar temperamento igual, afinación
+     justa y la afinación de la época.
+   & El mismo pasaje en tres afinaciones. & Sueño\\
+I8 & Una notación nueva que diga todo lo que una partitura no dice.
+   & El propio \texttt{.nava} ya es una ``partitura completa'' legible por
+     máquina; el libro explora cómo verla y escribirla.
+   & Capítulo del libro con el pasaje del \emph{Lacrimosa} (H5). & Sueño\\
+I9 & Convertir una grabación en fuente infinita.
+   & Muy difícil: investigar si algo se puede extraer (alturas, tiempos) y
+     resintetizar. Idea prematura del autor.
+   & Fuera del primer ciclo. & Sueño\\
+I10 & Voces sintetizadas a partir de voz digitalizada.
+    & Después de dominar las bases electrónicas.
+    & Fuera del primer ciclo. & Sueño\\
+I11 & Un tipo de documento \LaTeX{} para componer.
+    & Usar la clase propia \texttt{apa7x} y ampliar según se necesite.
+    & Con el libro (H5). & Sueño\\
+I12 & Que funcione también en Windows y Android.
+    & Aislar lo que depende del sistema; no trabajar en ello ahora.
+    & Ninguno por ahora. & Sueño\\
+\bottomrule
+\end{longtable}
+\endgroup
+
+\section{Hitos}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1cm}
+                  >{\raggedright\arraybackslash}p{5cm}
+                  >{\raggedright\arraybackslash}p{8.5cm}}
+\toprule
+\textbf{Hito} & \textbf{Qué es} & \textbf{Hecho cuando}\\
+\midrule\endhead
+H0 & Cimientos & Repositorio local, CMake con Ninja, \texttt{clangd-ready}
+     funcionando, documentación, y partitura guardada. \textbf{(2026-12-16)}\\
+H1 & Tono estéreo de punta a punta & Un \texttt{.nava} con un tono suena por la
+     UMC204 vía Matrix\_Player; pruebas de exactitud y estéreo pasan.\\
+H2 & Piezas musicales & Posición, envolvente, armónicos, unidad de tiempo y
+     varios tonos a la vez, con pruebas.\\
+H3 & Pasaje del \emph{Lacrimosa} & Transcrito desde la partitura, escuchado por
+     el autor, con una nota de qué emoción transmite.\\
+H4 & Reinterpretación & Al menos dos versiones del pasaje con las mismas
+     notas y distinto timbre o espacio. \emph{Estado (2026-12-16): hechas la v1 fiel y la v2 electr\'onica; falta que el autor las compare por o\'ido.}\\
+H5 & Libro: primer capítulo & Un capítulo en \LaTeX{} (clase \texttt{apa7x})
+     que explica lo aprendido y el \texttt{.nava}.\\
+H6 & DSD & El mismo pasaje exportado a DSD \emph{nativo} (no desde DXD) y probado en el DAC con soporte DSD
+     del autor. Parte del criterio de lanzamiento (\texttt{docs/11}); hitos detallados en \texttt{docs/12}.\\
+\bottomrule
+\end{longtable}
+
+\section{El pasaje del llanto, ubicado en la partitura}
+La partitura guardada (\texttt{reference/partituras/lacrimosa\_coro\_SATB.pdf})
+es el \emph{Lacrimosa} completo, 30 compases, a cuatro voces (soprano, alto,
+tenor y bajo), en 12/8, \emph{Larghetto}, re menor. Esta es la lectura de
+Claude del pasaje que describió el autor (``primero se calma, luego se da cuenta
+y vuelve con más fuerza, llora más fuerte, y se calma''). \textbf{Es una
+propuesta para que el autor la confirme o corrija.}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2cm}
+                  >{\raggedright\arraybackslash}p{4.5cm}
+                  >{\raggedright\arraybackslash}p{8.5cm}}
+\toprule
+\textbf{Compases} & \textbf{Texto} & \textbf{Papel en el ``llanto''}\\
+\midrule\endhead
+1--2 & (silencio de las voces) & En la obra, entran las cuerdas con el suspiro.
+       Esta partitura no las incluye.\\
+3--6 & \emph{Lacrimosa dies illa, qua resurget ex favilla} & El primer llanto,
+       contenido; las voces entran con notas largas y luego entrecortadas.\\
+7--8 & \emph{judicandus homo reus} & ``Se da cuenta'': las líneas suben y
+       aparece la tensión.\\
+9--14 & \emph{Lacrimosa\ldots{} judicandus homo reus} & Vuelve con más fuerza:
+        la misma frase, más alta y más intensa.\\
+15--18 & \emph{Huic ergo parce Deus. Pie Jesu Domine} & El punto más intenso: la
+         súplica, con notas repetidas y firmes.\\
+19--21 & (silencio, una pausa larga) & La calma que sigue al llanto.\\
+22--30 & \emph{dona eis requiem. Amen} & El descenso final y la paz.\\
+\bottomrule
+\end{longtable}
+
+\textbf{Aviso honesto.} Esta fuente solo tiene las voces. El carácter de llanto
+del original depende mucho de las cuerdas de la orquesta, que aquí faltan. Para
+la primera transcripción (H3) se usan las cuatro voces, y las cuerdas se añaden
+cuando se consiga una partitura orquestal de dominio público. En el sitio de la
+Choral Public Domain Library hay una partitura orquestal de 8 páginas, pero
+estaba protegida contra descargas automáticas y no se pudo bajar; el autor la
+puede descargar a mano y dejarla en \texttt{reference/partituras/}.
+
+\subsection*{Decisión del autor (mensajes 13 y 14): solo Mozart}
+El hito H3 se reduce a \textbf{los compases 1 a 8 del \emph{Lacrimosa}, los que
+escribió Mozart}, transcritos con fidelidad desde \texttt{assets}. No hay
+finalización de Süssmayr ni continuación propia por ahora. La lectura de arriba
+(compases 3 a 21) queda como contexto histórico, no como alcance. La pregunta
+``¿vuelve con más fuerza?'' se pospone; una continuación propia sería parte de
+H4 solo si el autor la pide.
+
+\subsection*{Lo que aportó la carpeta \texttt{assets} (mensaje 12)}
+El autor añadió dos partituras orquestales de IMSLP (ver
+\texttt{assets/README.tex}). Ayudan, pero \textbf{solo traen los primeros 8
+compases} del \emph{Lacrimosa}, que son los que dejó escritos Mozart; el resto lo
+completó Süssmayr. Así que el pasaje del llanto cruza las dos autorías: el
+primer llanto contenido (compases 3--8) es de Mozart, y el regreso con más
+fuerza y la súplica (9 en adelante) son de Süssmayr. Con \texttt{assets} se
+pueden transcribir con orquesta los compases 1 a 8 (en el 1 y el 2 solo suenan
+las cuerdas); del 9 en adelante solo hay voces hasta que se consiga una
+partitura orquestal con la finalización de Süssmayr.
+
+\section{Preguntas creativas para el libro}
+Ideas sin límite que el libro puede explorar, para luego aterrizarlas:
+\begin{itemize}
+  \item Si el tiempo es una fracción exacta, ¿cómo se \emph{dibuja} un ritmo?
+  \item ¿Cómo se escribe en una página dónde está un sonido en el espacio?
+  \item ¿Se puede anotar la \emph{intención} (``vuelve con más fuerza'') y no
+        solo la nota?
+  \item ¿Qué haría falta para que una partitura se pueda leer y también
+        escuchar?
+\end{itemize}
+
+\section{Bitácora}
+\begin{itemize}
+  \item \textbf{2026-12-16.} Se definen el norte, el formato \texttt{.nava}, el
+        estéreo nativo y la pieza. Diseño aprobado. Se crean el repositorio
+        local y los cimientos (H0). Se consigue la partitura coral del
+        \emph{Lacrimosa}.
+  \item \textbf{2026-12-16 (más tarde).} Hecho el núcleo (racionales, lector,
+        renderizador estéreo, WAV, herramienta \texttt{nava}, interfaz C), con pruebas
+        que pasan. Los compases 1 a 8 de Mozart quedan transcritos en
+        \texttt{examples/lacrimosa.nava} (157 tonos, 39,4 s, \textbf{sin verificar}).
+        Matrix\_Player lo decodifica (96 kHz, 24 bits). Tamaño real: el \texttt{.nava}
+        pesa 23 KB; el WAV equivalente a 96 kHz, 22,7 MB. \textbf{Falta lo principal:
+        que el autor lo oiga} (H3) y diga si las notas y la emoción son correctas.
+\end{itemize}
+
+\section*{Exportar m\'as r\'apido sin tocar un bit (2026-12-19, mensajes 101--102)}
+El mapa de ruta de la velocidad est\'a en \texttt{docs/24\_brava.tex}: B1, el archivo \texttt{.brava} (los valores
+certificados calculados por partes, en una o muchas computadoras, unidos con los mismos bits; \textbf{hecho}); B2, los mismos
+bytes en cualquier m\'aquina (funciones matem\'aticas propias); O, las optimizaciones de mismos bits (fase 3 de la meta); C, el
+c\'alculo comunitario. \textbf{Las cuatro, hechas el 2026-12-19} (mensaje 103): \texttt{nava coordinar} y \texttt{nava ayudar}
+reparten el c\'alculo entre computadoras, tambi\'en de otras personas, y el audio sale id\'entico al calculado sin ayuda.
+Ideas para despu\'es (no se hacen sin el autor): un punto de encuentro en internet para ayudar sin abrir el router; ``\'albumes
+comunitarios'', donde cada voluntario deja su computadora calculando la cola de piezas de quien coordina.
+
+\section*{El coro desde un micr\'ofono (mensaje 131, 2026-12-20; POSPUESTO)}
+El autor pospone el coro, porque hecho a la ligera no cumple su filosof\'ia, y adelanta c\'omo lo quiere:
+\begin{itemize}
+  \item \textbf{Un programa intermedio} que escuche el micr\'ofono (la voz del autor o lo que se grabe) y la
+        \emph{interprete}. Con lo que tenemos, crea una recreaci\'on \textbf{digital pura y de calidad infinita}: una
+        funci\'on continua, no una copia de las muestras.
+  \item \textbf{El reto:} la cadena micr\'ofono, interfaz y conversi\'on anal\'ogico-digital est\'a limitada por naturaleza
+        (rango, ruido, carencias). La idea no es copiar esos l\'imites ni simular la cadena, sino leer lo que se quiso
+        decir y escribirlo como funci\'on.
+  \item \textbf{Despu\'es:} con eso, reproducir vocales y consonantes sin micr\'ofono, que es lo que necesita el coro de
+        la Lacrimosa.
+  \item Sigue pendiente el ruido continuo sin techo de banda (msgs 71 y 75), que har\'a falta para las consonantes.
+\end{itemize}
+
+\end{document}

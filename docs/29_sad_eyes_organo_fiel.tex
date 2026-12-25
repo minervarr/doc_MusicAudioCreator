@@ -1,0 +1,76 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,enumitem,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{29 --- Sad Eyes, versi\'on G: la A con \'organo, recuperada y corregida}
+\author{Nerio y Claude}
+\date{2026-12-20 (mensaje 149 del autor)}
+\begin{document}\maketitle
+
+\section{El pedido}
+Mensaje 149: al autor no le gusta nada de la B a la F. Se queda con la A (el \'organo ``le da m\'as justicia a la m\'usica''),
+y pide recuperarla y mejorarla con los instrumentos nuevos, lo m\'as fiel posible al original y sin la voz. Nota que el
+\'organo ``no est\'a en el tono apropiado'' y pide revisarlo a fondo.
+
+\section{La revisi\'on: qu\'e estaba bien y qu\'e no}
+Todo se midi\'o contra las pistas que Demucs separ\'o del original (\texttt{laboratorio/transcripcion/salida/Sad Eyes/pistas/}).
+\begin{itemize}[nosep]
+  \item \textbf{Afinaci\'on de la grabaci\'on}: La = 440~Hz. El desv\'io medido es de 0.4, $-1.7$ y $-3.8$ cent\'esimas (sintes, bajo,
+        voz): nada que corregir.
+  \item \textbf{Notas transcritas}: el audio confirma la altura de cada nota en el 96~\% de los sintes, el 99~\% del bajo y el
+        100~\% de la voz (energ\'ia en la nota mayor que en el semitono vecino). Las notas estaban bien.
+  \item \textbf{La causa del tono raro: el registro del bajo}. La A tocaba el bajo con \texttt{tapada:16,principal:8:-8}. Una
+        tapada de 16 pies suena una octava \emph{abajo} y solo tiene los arm\'onicos impares de esa octava: el tercero cae en
+        $1.5f$, una \emph{quinta} por encima de la nota escrita. Medido sobre las notas del bajo:
+\end{itemize}
+\begin{center}\begin{tabular}{lrrrrrr}
+dB respecto de la nota $f$ & $f/2$ & $1.5f$ & $2f$ & $3f$ & $4f$ & $5f$\\\hline
+bajo del original & $-3.7$ & $-17.0$ & $-5.6$ & $-15.2$ & $-16.4$ & $-27.6$\\
+bajo de la A & $+7.5$ & $+1.3$ & $-5.0$ & $-8.2$ & $-13.1$ & $-15.7$\\
+bajo de la G & $-2.6$ & $-21.1$ & $-6.1$ & $-13.4$ & $-17.1$ & $-26.3$\\
+\end{tabular}\end{center}
+En la A, la octava de abajo sonaba 7.5~dB m\'as fuerte que la nota, y la quinta sonaba tan fuerte como la nota misma. Debajo de
+cada acorde hab\'ia una quinta que el original no tiene: eso es lo que el o\'ido del autor not\'o como ``fuera de tono''. El
+original tiene la nota, un sub de seno una octava abajo a unos $-4$~dB, y arm\'onicos que caen r\'apido.
+
+\section{La versi\'on G}
+\texttt{laboratorio/transcripcion/organo\_fiel.py} (laboratorio, nunca se entrega) escribe
+\texttt{reconstruccion/sad-eyes-g-organo-fiel.nava} (6034 l\'ineas). La A queda intacta.
+\begin{itemize}[nosep]
+  \item \textbf{Bajo} (\'organo, las mismas notas de la A): \texttt{registros=principal:8:0:0.47,flauta:16:-4:0}. El principal de
+        8 pies con brillo 0.47 da $2f$ y $3f$ como el original; la flauta de 16 pies con brillo 0 es un seno puro una octava
+        abajo, sin arm\'onicos, as\'i que no hay quinta.
+  \item \textbf{Sintes} (\'organo, las mismas notas de la A): \texttt{registros=principal:8:0:0.45}, el brillo que mejor se acerca
+        al perfil de arm\'onicos de la pista. Se quit\'o el \texttt{principal:4} de la A, que inflaba el cuarto arm\'onico.
+  \item \textbf{Bater\'ia} (la A no ten\'ia): los golpes salen de la pista de bater\'ia real, no de un patr\'on inventado.
+        Son 483 bombos (en cada pulso, m\'as algunos a contratiempo), 158 cajas (en los pulsos 2 y 4, reconocidas por
+        $+5$~dB entre 1 y 8~kHz) y 1152 hi-hats. El nivel de cada golpe sigue al original. Los sonidos son los del \texttt{sinte}:
+        el bombo es un seno de 160 a 45~Hz, la caja un pulso de 330 a 160~Hz, y los hi-hats una cuadrada brillante a 7040 y
+        9973~Hz. Los hi-hats son tonales porque el ruido de los platillos todav\'ia no tiene instrumento.
+  \item \textbf{Vol\'umenes}: el de cada parte se iguala a la energ\'ia de su pista en el original. El de la bater\'ia va por
+        bandas, con un ajuste medido de $-8$~dB en la caja y $+3$~dB en los hi-hats, porque la banda de 1 a 6~kHz de la pista
+        tambi\'en trae hi-hats.
+  \item \textbf{Sin voz}, como pidi\'o el autor.
+\end{itemize}
+
+\section{Medida}
+Se compara contra el original sin voz (la suma de las pistas de bajo, otros, bater\'ia, guitarra y piano). La columna de
+armon\'ia es el coseno de croma; las bandas dan la energ\'ia relativa al total, en dB:
+\begin{center}\begin{tabular}{lrrrrr}
+ & sub $<60$ & bajo 60--250 & medio 250--4k & agudo $>4$k & armon\'ia\\\hline
+original sin voz & $-4.7$ & $-2.5$ & $-10.7$ & $-18.1$ & \\
+versi\'on A & $-4.1$ & $-6.3$ & $-4.2$ & $-26.1$ & 0.87\\
+versi\'on G & $-4.8$ & $-2.3$ & $-11.8$ & $-17.7$ & 0.94\\
+\end{tabular}\end{center}
+La armon\'ia sube de 0.87 a 0.94, y las cuatro bandas quedan a menos de 1.1~dB del original. Datos de la vista previa sin
+precisi\'on:
+\begin{itemize}[nosep]
+  \item duraci\'on 203.3~s;
+  \item SHA-256 \texttt{102b8fe5\ldots};
+  \item hecha el 2026-12-20T06:42:15Z.
+\end{itemize}
+Todo esto se ajust\'o midiendo, no escuchando. El juicio es del o\'ido del autor.
+\end{document}

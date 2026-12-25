@@ -1,0 +1,97 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{enumitem,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{25 --- Dos caminos y un muro: renderizar con precisi\'on y sin precisi\'on}
+\author{Nerio y Claude}
+\date{2026-12-19 (mensajes 105--109 del autor)}
+\begin{document}\maketitle
+
+\section{Qu\'e pidi\'o el autor}
+Escuchar pronto un borrador de la v3 sin traicionar la filosof\'ia (exportar es calidad, no tiempo).
+Propuso (msg 108): \texttt{renderizar} con dos modos, \emph{con precisi\'on} y \emph{sin precisi\'on}
+(m\'as claro que ``alta/baja calidad''), y \texttt{exportar} como abreviaci\'on de renderizar con
+precisi\'on. Su temor, textual: que el c\'odigo de los dos caminos ``termine mezclado'' y que una
+exportaci\'on fiel salga, en parte, sin precisi\'on (``eso es lo \'ultimo que yo quisiera''). En el msg 109
+pidi\'o reforzar todo como una auditor\'ia, para tenerlo certificado y asegurado.
+
+Relaci\'on con el msg 90 (``no hay modo borrador''): sigue en pie para las \emph{exportaciones}. El modo
+sin precisi\'on no es una exportaci\'on: es para escuchar, est\'a marcado y vive detr\'as de un muro.
+
+\section{Lo que hab\'ia (auditor\'ia del 2026-12-19)}
+\begin{itemize}[itemsep=1pt]
+\item \texttt{nava exportar} usaba solo las referencias fieles (\texttt{src/reference.cc},
+  \texttt{src/reference\_pcm.cc}) y la s\'intesis en doble-doble (\texttt{SynthTone::complete\_dd},
+  \texttt{gain\_dd}, \texttt{pan\_dd}): limpias.
+\item \texttt{nava render} (la vista previa) usaba el \texttt{Sampler} de 53 bits.
+\item \textbf{Una mezcla real}: el PCM entero fiel med\'ia su pico entre muestras con el \texttt{Sampler}
+  (\texttt{continuous\_peak} en \texttt{src/export.cc}), y con ese pico eleg\'ia la ganancia constante, que
+  toca \emph{todos} los bits del archivo. Por el redondeo a 0{,}01~dB casi nunca cambiaba algo, pero los bits
+  de una exportaci\'on fiel depend\'ian de un c\'alculo sin certificar. El DSD no ten\'ia este problema (su
+  ganancia sale de probar el lazo con los valores fieles).
+\item La clase \texttt{SynthTone} ten\'ia las dos evaluaciones en el mismo archivo y su constructor armaba
+  las tablas de 53 bits tambi\'en para el camino preciso (trabajo in\'util, no mezcla de valores).
+\end{itemize}
+
+\section{El muro (lo hecho)}
+\begin{enumerate}[itemsep=2pt]
+\item \textbf{Dos bibliotecas.} \texttt{nava\_preciso} (todo lo que forma una exportaci\'on: referencias,
+  redondeo certificado, \texttt{.brava}, comunidad, lazo DSD, escritores WAV/DSF, la definici\'on de la
+  m\'usica) y \texttt{nava\_sin\_precision} (\texttt{src/sin\_precision/}: \texttt{Sampler}, renderizador,
+  evaluaci\'on de 53 bits de la s\'intesis en \texttt{synthesis\_rapida.cc}, adaptador C de Matrix\_Player).
+  La sin precisi\'on puede usar la precisa (parser, definici\'on); \emph{nunca al rev\'es}.
+\item \textbf{El enlazador lo comprueba.} \texttt{nava\_muro} es una copia compartida de los objetos de
+  \texttt{nava\_preciso} enlazada con \texttt{-Wl,--no-undefined} y nada m\'as: si un archivo preciso llama
+  a algo del camino sin precisi\'on, ese s\'imbolo queda sin definir y \textbf{el programa no se compila}.
+  Se construye con todo (nadie puede saltarlo). Probado: en su primera compilaci\'on detuvo el build
+  se\~nalando justo la mezcla de arriba (\texttt{export.cc} $\to$ \texttt{Sampler}), y nada m\'as.
+\item \textbf{Guardi\'an de fuentes} (\texttt{tests/muro\_test.cc}, en \texttt{ninja check}): ning\'un
+  archivo de \texttt{src/} incluye cabeceras del camino sin precisi\'on ni define sus funciones; da un
+  mensaje claro (``MURO ROTO'').
+\item \textbf{La s\'intesis partida.} El constructor de \texttt{SynthTone} (precisa) solo guarda la
+  definici\'on y las banderas; las tablas de 53 bits se arman al primer uso, solo en
+  \texttt{synthesis\_rapida.cc}. Mismos valores que antes en la vista previa.
+\item \textbf{El pico, solo desde lo certificado.} El PCM entero reconstruye la funci\'on entre muestras
+  \emph{con sus propias muestras certificadas} y el mismo pasabajos medido que las hizo:
+  $y(c+\theta)=\sum_{k=-N}^{N} s[c+k]\,h(k-\theta)$, $|\theta|\le 1/2$, 16 puntos por intervalo cerca de
+  los picos. Las sumas van en \texttt{double} con una cota \emph{rigurosa} (las cotas de las muestras, el
+  truncamiento de la serie de $h$, las mitades bajas que se dejan y el redondeo de $2N+1$ productos,
+  $\gamma_n$), unos $10^{-11}$ de la escala: muy por debajo del paso de 0{,}01~dB de la ganancia. Cada suma
+  en orden fijo y despu\'es un m\'aximo: la misma ganancia con cualquier n\'umero de hilos y en cualquier
+  computadora. Medido con \texttt{tono.nava} a 16/44{,}1: mismo pico que antes (0{,}178477), cota
+  $5{,}1\times10^{-12}$, mismo SHA-256 con 16 y con 3 hilos (\texttt{7a95ec42\ldots}); tard\'o 6~s
+  (la primera versi\'on, todo en doble-doble y ventana por rango, tardaba 482~s).
+  \textbf{Consecuencia declarada}: una exportaci\'on PCM entera puede llevar ahora una ganancia distinta
+  en cent\'esimas de dB a la del programa anterior (otros bytes). Las huellas registradas
+  (\texttt{salidas/referencia/huellas.txt}) son solo DSD y no cambian.
+\item \textbf{El comando.} \texttt{nava renderizar archivo.nava --con-precision \ldots} (= \texttt{nava
+  exportar}) o \texttt{--sin-precision [--tasa HZ] -o salida.wav}. Uno de los dos es \emph{obligatorio}:
+  el programa nunca adivina. \texttt{render} queda como nombre viejo de \texttt{--sin-precision}.
+\item \textbf{El archivo sin precisi\'on lleva su marca.} El nombre siempre contiene
+  \texttt{.sin-precision} (se a\~nade si falta), el WAV lleva un bloque \texttt{LIST/INFO} con
+  \texttt{ICMT} = ``SIN PRECISION: vista previa para escuchar, NO es una exportacion de nava'' (ffprobe lo
+  muestra como comentario) y \texttt{nava info x.wav} lo dice. Si una muestra pasa de la escala completa:
+  ganancia constante declarada, nunca recorte (antes fallaba).
+\item \textbf{El certificado de lo preciso.} El informe de cada exportaci\'on dice ``CON PRECISION'', la
+  huella SHA-256 de la pieza y la de cada archivo (\texttt{.dsf}, \texttt{.dff}, \texttt{.wav}).
+\end{enumerate}
+
+\section{Qu\'e es ``sin precisi\'on'', exactamente}
+La funci\'on le\'ida en cada instante de muestra con 53 bits; los arm\'onicos por encima de la mitad de la
+tasa se omiten (aviso); sin el pasabajos medido de \texttt{docs/23} ni sus ecos, sin redondeo certificado,
+sin dither, WAV de 24 bits; los tonos cl\'asicos usan el seno del sistema (los bytes pueden variar un poco
+entre computadoras). Con la v3 a 44{,}1~kHz: 40~s para 39{,}8~s de m\'usica, en un solo hilo.
+
+\section{Lo que queda abierto (para el autor)}
+\begin{itemize}[itemsep=1pt]
+\item \textbf{Auditor\'ia de un archivo terminado}: \textbf{descartada} (msg 111: costar\'ia casi lo mismo que exportar; unir ya verifica SHA-256 por trozo y trozos repetidos id\'enticos). Lo que se hab\'ia propuesto: \texttt{nava auditar pieza.nava
+  archivo} que recalcule desde cero una muestra al azar de trozos con la referencia fiel, aplique la misma
+  ganancia, dither y redondeo, y compare los bytes del archivo. En PCM se puede hacer de punta a punta; en
+  DSD cada bit depende de toda la historia del lazo, as\'i que solo se puede verificar al azar los valores
+  (como \texttt{nava verificar}) y, con el \texttt{.brava} guardado, volver a modular entero y comparar.
+\item La vista previa usa un solo hilo; podr\'ia repartirse por tonos si hace falta m\'as velocidad.
+\end{itemize}
+\end{document}

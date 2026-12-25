@@ -1,0 +1,882 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\geometry{margin=2.5cm}
+
+\title{musicAudioCreator --- Informe de traspaso}
+\author{Sesi\'on del 2026-12-16}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Para qui\'en lee esto}
+Este documento permite empezar una conversaci\'on nueva desde cero sin perder
+nada. Lee primero \texttt{00\_original\_message.tex} (el mensaje literal del
+autor) y luego este informe. Nada de c\'odigo del producto se ha escrito
+todav\'ia: el dise\~no a\'un no est\'a aprobado.
+
+\section{Mensajes posteriores del autor}
+\begin{enumerate}
+  \item El proyecto es muy personal. El autor quiere hablar y que le
+        respondan en su lengua materna, espa\~nol (``L1''). Dijo que es
+        \emph{s\'uper importante}.
+  \item Se quej\'o de que la sesi\'on segu\'ia respondiendo en ingl\'es y
+        pidi\'o que se hablara en espa\~nol.
+  \item Pidi\'o guardar toda la informaci\'on para reiniciar una conversaci\'on
+        desde cero.
+\end{enumerate}
+
+\textbf{Idioma (resuelto).} El autor dio la orden directa y permanente de
+hablar en espa\~nol en este proyecto. Se cumple desde la segunda sesi\'on del
+2026-12-16.
+
+\section{Decisiones del autor (segunda ronda, 2026-12-16)}
+\begin{enumerate}
+  \item \textbf{Plataforma:} solo Linux. Android queda fuera del alcance
+        (anula el requisito de Android del mensaje original).
+  \item \textbf{Libro:} se escribe en \LaTeX{} con la clase propia del autor,
+        formato APA, en \texttt{/home/nerio/code/minervarr/latexApaSeveTemplate}
+        (clase \texttt{apa7x.cls} y sus paquetes \texttt{apa7x-*.sty}). El
+        autor dar\'a los detalles de uso m\'as adelante.
+  \item \textbf{Proceso:} ir creando la estructura del proyecto poco a poco y
+        seguir haciendo preguntas.
+  \item \textbf{Herramientas de desarrollo:} el autor quiere mejorar la
+        depuraci\'on, los mensajes de error y los servidores de lenguaje. Lo
+        resolver\'a \'el despu\'es; por ahora solo se registra.
+  \item \textbf{Herramienta para clangd:} se reutiliza la herramienta que el
+        autor ya ten\'ia (\texttt{bdc}), renombrada \texttt{clangd-ready}, en
+        \texttt{/home/nerio/code/minervarr/clangdReady} y enlazada en
+        \texttt{\textasciitilde/.local/bin}. Crea la base de comandos de
+        compilaci\'on y el \texttt{.clangd} para evitar falsos positivos. Con
+        que funcione basta; lo dem\'as est\'a en \texttt{03\_pendientes.tex}.
+        Se usar\'a Ninja.
+  \item \textbf{Requisito indispensable y permanente: calidad infinita.} Todo
+        el audio que el autor cree o edite debe ser de calidad infinita. En sus
+        palabras: si hay una funci\'on, se puede crear la cantidad infinita de
+        puntos que se desee, sin limitaci\'on. Todo se programa con esto en
+        mente.
+  \item \textbf{Alcance actual:} solo m\'usica electr\'onica, creada ``desde lo
+        primitivo''. Si hay voces, ser\'an artificiales o sintetizadas por un
+        programa a partir de voz digitalizada.
+  \item \textbf{Grabaciones (idea prematura, para pensar despu\'es):} grabar y
+        renderizar a otro tipo de audio que d\'e calidad infinita, aceptando que
+        no ser\'a fiel al original. As\'i desaparece el l\'imite del paso
+        anal\'ogico a digital.
+  \item \textbf{Multiplataforma a futuro:} hay ganas de Windows, Linux y quiz\'a
+        Android, pero ahora el foco es solo Linux, lo \'unico que puede probar.
+        Debe quedar constancia de esa intenci\'on, sin trabajar en ella ahora.
+  \item \textbf{Versi\'on de lanzamiento} a futuro, pensada para distintos
+        usos, y quiz\'a un tipo de documento \LaTeX{} que ayude a componer.
+  \item \textbf{Fidelidad de la idea:} todos los mensajes del autor se guardan
+        textuales y en orden en \texttt{02\_mensajes\_del\_autor.tex}. Cada
+        mensaje nuevo se agrega ah\'i.
+\end{enumerate}
+
+\section{Calidad infinita: modelo confirmado por el autor (mensaje 5)}
+El autor confirm\'o la interpretaci\'on de abajo con una analog\'ia: el audio
+infinito es a un archivo DSD/PCM lo que una imagen \emph{vectorial} es a una
+imagen \emph{rasterizada}. Decisiones:
+\begin{itemize}
+  \item Habr\'a un \textbf{tipo de archivo nuevo}, con extensi\'on propia, si no
+        existe ya uno: la \emph{fuente infinita} del audio. Es lo que el autor
+        crea y edita.
+  \item DSD (y cualquier otro formato) es solo una \textbf{exportaci\'on
+        renderizada} de esa fuente.
+  \item Un \textbf{reproductor especial} lee la fuente y la reproduce con la
+        mejor calidad posible que el dispositivo ofrezca, seg\'un su
+        configuraci\'on, protocolo o servidor de audio.
+  \item El autor no sabe cu\'anto pesar\'a la fuente (quiz\'a gigas) y quiere
+        probarlo. Es una pregunta emp\'irica, no se decide de antemano.
+\end{itemize}
+
+\subsection*{Interpretaci\'on inicial, ahora confirmada}
+Un archivo de audio siempre es finito, as\'i que la calidad infinita tendr\'ia
+que vivir en la \emph{representaci\'on}, no en el archivo final: el sonido se
+describe como funciones del tiempo continuo, y solo al exportar se elige
+cu\'antos puntos se calculan y se convierte a DSD. Consecuencias que se
+proponen: el tiempo como valor exacto (por ejemplo, fracciones) y no como
+n\'umero de muestra; nada se remuestrea ni se redondea antes de exportar;
+varias exportaciones del mismo proyecto pueden tener resoluciones distintas.
+Lo que a\'un no se ha definido: el formato interno de la fuente, c\'omo se
+describe un sonido en ella, y si el reproductor renderiza en tiempo real o usa
+una copia precalculada.
+
+\section{Cadena de herramientas verificada (2026-12-16)}
+Instalado: GCC 16.2.1, Clang 23.1.7 (con \texttt{clangd}, \texttt{clang-tidy},
+\texttt{lldb}), GDB 18.1, CMake 4.5.1, Ninja 1.13.2, TeX Live 2026
+(\texttt{pdflatex}, \texttt{xelatex}, \texttt{lualatex}, \texttt{latexmk}).
+No est\'a \texttt{valgrind}. Una prueba que usa \texttt{<print>},
+\texttt{<expected>}, \texttt{<mdspan>}, \texttt{<flat\_map>} y
+\texttt{<stacktrace>} compil\'o y corri\'o con GCC y Clang tanto en
+\texttt{-std=c++23} como en \texttt{-std=c++26}. Sin Android, el l\'imite de
+C++17/C++20 desaparece. Propuesta (no acordada): C++23, sin m\'odulos
+\texttt{import}, que a\'un son fr\'agiles con CMake.
+
+\section{Requisitos extra\'idos}
+\begin{longtable}{p{3cm}p{11.5cm}}
+\toprule
+\textbf{Tema} & \textbf{Lo que dijo el autor}\\
+\midrule
+\endhead
+Objetivo & Una nueva forma de crear m\'usica electr\'onica, empezando desde los sonidos.\\
+L\'inea de tiempo & Lo esencial; ``lo m\'as precisa posible''.\\
+Calidad & La m\'as alta posible. Cree que DSD (PDM de 1 bit) es lo m\'as fiel y quiere crear archivos DSD.\\
+Notaci\'on & Las partituras son obsoletas e incompletas para la m\'usica electr\'onica. Reinventarlas si es posible. El tiempo es la base; armon\'ia, tono, etc.\ son modificadores sobre el tiempo.\\
+Documentaci\'on & Un libro en \LaTeX{} escrito desde cero, implementado en c\'odigo real a medida que se escribe.\\
+Lenguaje & C++ con solo la biblioteca est\'andar, el est\'andar m\'as reciente que tambi\'en funcione en Android. Nada externo; todo de su autor\'ia.\\
+Plataformas & Solo Linux (Android descartado en la segunda ronda; ver la secci\'on de decisiones).\\
+Proceso & Construir la estructura y hacerle preguntas. Los detalles t\'ecnicos vendr\'an despu\'es.\\
+C\'odigo de referencia & \texttt{/home/nerio/code/minervarr/Matrix\_Player} y \texttt{/home/nerio/code/minervarr/pureFrameworkLibs}. Son bibliotecas del autor y se pueden modificar. Consultarlas para reducir preguntas.\\
+\bottomrule
+\end{longtable}
+
+\textbf{Reglas del autor} (de \texttt{\textasciitilde/.claude/CLAUDE.md}): usar
+\texttt{git\_wrapper} en lugar de \texttt{git}; la documentaci\'on va en
+archivos \texttt{.tex} (no hace falta compilarlos); explicar antes de hacer
+algo grande; pensar en un usuario final no t\'ecnico y entregar un paquete
+\texttt{.zst} que funcione sin comandos de \texttt{sudo}.
+
+\section{Hallazgos}
+\begin{itemize}
+  \item La carpeta \texttt{musicAudioCreator} estaba vac\'ia y no es un
+        repositorio git.
+  \item Matrix\_Player es un reproductor en C++17 que maneja un DAC USB
+        directamente con la biblioteca propia \texttt{audio\_engine}. Dibuja su
+        interfaz con \texttt{vk\_canvas} (Vulkan) y \texttt{app\_shell}. Tiene la
+        abstracci\'on de sistema \texttt{host.hh} (Android es otro \texttt{Host})
+        y la prueba de exactitud de bits \texttt{dsp\_null\_test}. Su
+        \texttt{core/decoder.*} ya menciona DSD.
+  \item Todos los CMake de esos proyectos usan \texttt{CMAKE\_CXX\_STANDARD 17}.
+  \item \textbf{C++ en Android.} El clang del NDK soporta bien C++20; C++23
+        solo parcialmente y con menos soporte en la biblioteca est\'andar. La
+        versi\'on exacta del NDK no se verific\'o: confirmarla al elegir la
+        cadena de herramientas. Recomendaci\'on: C++20 como objetivo en ambas
+        plataformas; C++17 solo si se debe compartir c\'odigo directamente con
+        las bibliotecas de Matrix\_Player.
+  \item \textbf{DSD.} Es un flujo de 1 bit a unos 2{,}8224~MHz (DSD64) y
+        m\'ultiplos. No se puede mezclar, filtrar ni cambiar de volumen
+        directamente sin perder precisi\'on. El dise\~no habitual: sintetizar
+        en coma flotante de alta precisi\'on y convertir a 1 bit una sola vez, al
+        final, con un modulador delta-sigma. Formatos probables: DSF y DFF, con
+        DoP para reproducir. Es una propuesta m\'ia, \emph{no} acordada con el
+        autor.
+\end{itemize}
+
+\section{Ya respondido: no volver a preguntar}
+Antes de hacer una pregunta, revisar esta lista y los otros documentos de
+\texttt{docs/}. Al autor le aburre que se le pregunte lo que ya dijo.
+\begin{itemize}
+  \item Idioma de trabajo: espa\~nol, orden permanente.
+  \item Solo Linux por ahora; multiplataforma es un deseo para m\'as adelante.
+  \item C++ con solo la biblioteca est\'andar, todo de su autor\'ia; CMake con
+        Ninja; la herramienta \texttt{clangd-ready}.
+  \item Libro en \LaTeX{} con la clase propia \texttt{apa7x}.
+  \item Calidad infinita como requisito permanente, con el modelo ``fuente
+        vectorial / exportaci\'on rasterizada''.
+  \item \textbf{Extensi\'on del archivo fuente: \texttt{.nava}.} Decidida por
+        el autor (mensaje 6). Se crea desde cero porque el proyecto es desde
+        cero; no se usar\'a un formato existente. El autor aclara que no es
+        una exportaci\'on: es el archivo fuente, y un reproductor especial lo
+        reproduce con la mejor calidad que pueda ofrecer el dispositivo.
+  \item Alcance: solo m\'usica electr\'onica desde lo primitivo; voces
+        artificiales.
+  \item El autor prioriza la \textbf{planificaci\'on} antes de escribir
+        c\'odigo.
+  \item \textbf{Exportaci\'on (mensajes 35, 36, 37, 39, 44, 48, 50, 57, 75, 77, 78; no volver a preguntar):} el \texttt{.nava} es el m\'aster y la \'unica fuente; todo se exporta desde \'el, nunca desde otra exportaci\'on. PCM a \emph{cualquier} profundidad de bits (16, 24, 32, 64, flotantes, los que sea; la profundidad tambi\'en sin techo) y a \emph{cualquier} tasa; DSD a cualquier tasa, \emph{nativo} (jam\'as PCM o DXD a DSD). Preferir DSD no impide el PCM. Sin tasa ni formato de referencia: elige quien exporta, y el motor de audio reproduce lo m\'aximo que ofrezca el dispositivo. Sin l\'imite: ``hasta lo imposible o lo m\'aximo posible''; solo el tiempo limita (en exportar no hace falta tiempo real; en vista previa s\'i, 4 niveles). Meta de velocidad: 1:1 o mejor con Vulkan. Si el hardware limita, se AVISA con claridad (programa y manual), no se oculta. Ya est\'a decidido: DSD128 m\'inimo, ganancia B, nada de normalizar/comprimir/recortar, nada discreto, nada que limite la exportaci\'on.
+\end{itemize}
+
+\section{Hallazgos sobre el equipo de escucha (2026-12-16)}
+\begin{itemize}
+  \item Esta m\'aquina tiene una BEHRINGER UMC204 (interfaz USB), el audio
+        anal\'ogico de la placa y salidas HDMI; PipeWire est\'a activo. La
+        UMC204 es una interfaz PCM; que yo sepa no reproduce DSD (sin
+        verificar). Con este equipo, el modo de escucha de mayor calidad
+        disponible es PCM de alta frecuencia; DSD ser\'ia una exportaci\'on
+        para otros equipos.
+  \item Matrix\_Player ya maneja un DAC USB directamente y tiene salida ALSA y
+        JACK. Su motor \texttt{audio\_engine} \emph{s\'i} tiene decodificador
+        DSD y empaquetado DoP; lo que falta es conectarlo en la aplicaci\'on
+        (la documentaci\'on de la aplicaci\'on dice que DSD no est\'a
+        soportado a\'un).
+  \item El autor tiene otro DAC que s\'i reproduce DSD y lo usar\'a para
+        probar despu\'es.
+\end{itemize}
+
+\section{Decisi\'on: reutilizar el motor \texttt{audio\_engine} (mensaje 7)}
+El autor no quiere crear otro motor de audio: se reutiliza el que ya tiene y se
+le a\~nade el reconocimiento de \texttt{.nava}.
+\begin{itemize}
+  \item \texttt{audio\_engine} es un subm\'odulo git
+        (\texttt{github.com/minervarr/audio\_engine}), con copias en
+        Matrix\_Player, VideoPlayer, simpleClock y whisper\_ui\_cpp. Se trabaja
+        en la copia de Matrix\_Player; los cambios tocan un repositorio
+        compartido, as\'i que nada se sube a la red sin preguntar.
+  \item Encaja: la interfaz \texttt{ae::Decoder} (en
+        \texttt{core/decoder.hpp}) ya tiene \texttt{onOutputFormat(sinkFormat)},
+        por donde el decodificador se entera de qu\'e acepta el dispositivo.
+        Un decodificador \texttt{.nava} puede renderizar justo a la mejor
+        frecuencia y profundidad que ofrezca el dispositivo, o entregar DoP si
+        el DAC lo admite. El decodificador correcto se elige por los bytes
+        m\'agicos del archivo (\texttt{core/src/decoder.cpp} de Matrix\_Player),
+        y los DSD ya funcionan as\'i.
+  \item \textbf{Frontera de est\'andares de C++} (decisi\'on de Claude):
+        \texttt{audio\_engine} usa C++17 porque tambi\'en compila para Android y
+        Windows. El renderizador de \texttt{.nava} vive en este proyecto, en
+        C++23, como biblioteca est\'atica aparte. El decodificador que se
+        a\~nade al motor es un adaptador delgado en C++17 que solo ve una
+        cabecera estable al estilo C. Se compila solo en Linux, con una
+        bandera como las que ya existen para FLAC, MP3 y DSD.
+\end{itemize}
+
+\section{Giro del autor: est\'ereo nativo y una pieza real (mensaje 9)}
+\begin{itemize}
+  \item \textbf{Est\'ereo nativo desde el inicio}, izquierda a derecha. Se
+        combinan vol\'umenes entre izquierda y derecha para representar o
+        simular un espacio 3D. Es lo b\'asico porque monitores y aud\'ifonos
+        trabajan as\'i. No es opcional ni se deja para despu\'es.
+  \item \textbf{Superar el ejemplo vago:} en lugar de un tono suelto, crear
+        m\'usica de verdad desde el inicio.
+  \item \textbf{La pieza:} un fragmento del \emph{Lacrimosa} del
+        \emph{R\'equiem} de Mozart (K.~626), no de Beethoven (el autor dud\'o
+        entre ambos y se aclar\'o). Quiere \emph{reinterpretarla} en
+        \texttt{.nava}, en est\'ereo.
+  \item El dise\~no se reescribi\'o (borrador 2) en
+        \texttt{04\_diseno\_primer\_sonido.tex}: est\'ereo, armónicos,
+        envolvente, unidad de tiempo, posici\'on, y la pieza como entregable.
+        El tono suelto queda solo como punto de control interno.
+  \item Pendiente: de d\'onde salen las notas (partitura de dominio p\'ublico o
+        grabaci\'on de referencia del autor). Nada se da por fiel sin que el
+        autor lo oiga.
+\end{itemize}
+
+\section{Precisiones del autor (mensaje 8)}
+\begin{itemize}
+  \item \textbf{Este proyecto no incluye el motor de audio}: ni submódulo ni
+        copia. No reproduce nada; para escuchar se usa Matrix\_Player. El motor
+        se edita en su propia fuente para que acepte \texttt{.nava}, y solo
+        Matrix\_Player lo usa. Un submódulo aquí ser\'ia confuso y as\'i se
+        quedar\'a mucho tiempo.
+  \item \textbf{Lo m\'inimo de \texttt{.nava} ahora}: frecuencia, volumen, tiempo
+        y tono.
+  \item \textbf{Lo m\'as importante no es crear el archivo \texttt{.nava}, sino
+        que se traduzca a m\'usica.}
+  \item \textbf{\texttt{.nava} es un formato universal, como el SVG}: no se
+        crean sonidos uno por uno; hay infinitas combinaciones de piezas
+        generales.
+  \item El autor pide guardar toda la informaci\'on posible y evitar mensajes
+        vagos o repetidos.
+\end{itemize}
+El dise\~no del primer paso est\'a escrito en
+\texttt{04\_diseno\_primer\_sonido.tex}, pendiente de aprobaci\'on del autor.
+
+\section{Filosof\'ia de trabajo: creativa pero realista (mensaje 7)}
+\begin{itemize}
+  \item \textbf{El libro es el lugar para las ideas locas}: ah\'i se piensa
+        sin l\'imites c\'omo reinventar la creaci\'on musical.
+  \item \textbf{El c\'odigo las aterriza}: al implementar el formato
+        \texttt{.nava} y crear m\'usica, cada idea se baja a algo real y
+        verificable.
+  \item El autor tiene m\'as ganas de empezar por el c\'odigo que por el libro.
+        El libro avanza en paralelo.
+  \item \textbf{Primer objetivo:} crear un sonido de verdad y comprobar toda la
+        cadena: archivo \texttt{.nava}, renderizado, y salida de la mejor
+        manera posible seg\'un el sistema de decodificaci\'on y el
+        dispositivo.
+\end{itemize}
+
+\section{Decisiones tomadas por Claude (el autor puede corregirlas)}
+\begin{itemize}
+  \item Libro en espa\~nol.
+  \item C++23, sin m\'odulos \texttt{import}.
+  \item Proyecto independiente: se pueden leer y copiar ideas de las
+        bibliotecas de Matrix\_Player, pero sin dependencia obligatoria.
+\end{itemize}
+
+\section{Preguntas abiertas (obsoletas; se conservan por historia)}
+Estas preguntas del inicio ya se resolvieron: ver ``Ya respondido'' y las
+decisiones de arriba.
+\begin{enumerate}
+  \item \textbf{La m\'as importante:} ¿qu\'e pieza le gustar\'ia hacer, qu\'e no
+        puede decir una partitura sobre ella y qu\'e escribir\'ia en su lugar?
+        Esto define la notaci\'on, la l\'inea de tiempo y el motor.
+  \item ¿El libro en espa\~nol, ingl\'es o ambos? (Se pueden escribir los
+        \texttt{.tex} en espa\~nol.)
+\end{enumerate}
+Preguntas para m\'as adelante: cu\'al es el primer entregable (un sintetizador,
+la l\'inea de tiempo o el primer cap\'itulo); si compartir c\'odigo con las
+bibliotecas de Matrix\_Player o mantenerse totalmente separado; y c\'omo
+escuchar\'a el resultado (el reproductor existente, DoP a un DAC u otra cosa).
+
+\section{Estado del proceso (actualizado al final de la sesi\'on del 2026-12-16)}
+\textbf{El dise\~no del primer paso est\'a APROBADO por el autor}
+(\texttt{04\_diseno\_primer\_sonido.tex}, borrador 2; mensaje 10: ``ya podemos
+comenzar''). La lluvia de ideas termin\'o para este primer paso.
+
+\textbf{Hecho el 2026-12-16 (mensaje 11):}
+\begin{itemize}
+  \item Mapa de ruta creativo pero realista: \texttt{05\_mapa\_de\_ruta.tex}
+        (ideas, hitos H0 a H6, el pasaje ubicado en la partitura, bit\'acora).
+  \item Plan de implementaci\'on: \texttt{06\_plan\_primer\_paso.tex} (10
+        tareas; la tarea 1 est\'a hecha).
+  \item \textbf{Repositorio git local, sin remoto} (orden del autor: no existe
+        nube; no subir nada). Rama \texttt{main}. \texttt{git\_wrapper} no
+        tiene \texttt{init}, as\'i que el repositorio se cre\'o con
+        \texttt{git init} y los commits van con \texttt{git\_wrapper commit}.
+  \item Esqueleto con CMake, Ninja y C++23; la prueba de humo pasa
+        (\texttt{ninja -C build/linux\_debug check}); \texttt{clangd-ready}
+        funciona en el proyecto y \texttt{diagnose} no reporta errores.
+  \item Partitura coral SATB del \emph{Lacrimosa} (30 compases) en
+        \texttt{reference/partituras/}; ver \texttt{reference/README.tex}. El
+        PDF est\'a ignorado por git (licencia de la edici\'on sin verificar).
+        \textbf{Solo tiene las voces}, sin orquesta. La partitura orquestal de
+        CPDL est\'a bloqueada contra descargas autom\'aticas; el autor puede
+        bajarla a mano.
+  \item Lectura de Claude del pasaje del ``llanto'' (compases 3 a 21
+        aproximadamente) en el mapa de ruta, \textbf{por confirmar por el
+        autor}.
+\end{itemize}
+
+\textbf{Lo que sigue:} ejecutar el plan 06 desde la tarea 2. El autor a\'un no
+ha elegido el m\'etodo de ejecuci\'on (subagentes o nativo); la recomendaci\'on
+es nativo. Antes de la tarea 9, confirmar los compases con el autor. Mantener la
+regla: nada del c\'odigo del motor de audio se sube a un repositorio remoto sin
+preguntar.
+
+\section{Carpeta \texttt{assets} del autor (mensaje 12)}
+El autor cre\'o \texttt{assets/} con dos partituras de IMSLP (un manuscrito de
+Viena y la edici\'on impresa de Andr\'e; 183~MB, ignoradas por git). Descripci\'on
+completa en \texttt{assets/README.tex}. Hallazgo clave: \textbf{las dos traen
+solo los primeros 8 compases del \emph{Lacrimosa}} (lo que escribi\'o Mozart; el
+resto lo complet\'o S\"ussmayr). Con ellas se puede transcribir con orquesta los
+compases 1 a 8 (cuerdas solas en el 1 y el 2; voces, bajo y \'organo del 3 al
+8). Del 9 en adelante solo hay las cuatro voces
+(\texttt{reference/partituras/}); para las cuerdas hace falta una partitura
+orquestal con la finalizaci\'on de S\"ussmayr (por ejemplo, la edici\'on de
+Breitkopf \& H\"artel de 1877 en IMSLP). La edici\'on de Andr\'e es la que se
+lee bien; el manuscrito es de letra a mano.
+
+\textbf{Preferencia del autor (mensaje 13):} prefiere la versi\'on original,
+la escrita de puño y letra por Mozart, y no la finalizaci\'on de S\"ussmayr. Esa
+parte son exactamente los 8 compases que ya est\'an en \texttt{assets}. Pendiente
+de decidir con el autor c\'omo tratar el arco emocional del ``llanto'', que
+en gran parte cae en la parte de S\"ussmayr. Nota: no est\'a verificado que el
+manuscrito de Viena aportado (Mus.Hs.19057) sea el aut\'ografo; el aut\'ografo
+de Mozart est\'a en la misma biblioteca, con otra signatura que no se ha
+comprobado.
+
+\textbf{DECISI\'ON (mensaje 14): opci\'on A.} El autor quiere \emph{solo a
+Mozart}. El primer entregable (hito H3) son \textbf{exclusivamente los
+compases 1 a 8 del \emph{Lacrimosa}}, escritos por Mozart, transcritos con
+fidelidad a partir de \texttt{assets} (edici\'on de Andr\'e, p\'aginas 55 y 56
+del PDF; el manuscrito de Viena como contraste). \textbf{Sin} la finalizaci\'on
+de S\"ussmayr y sin continuaci\'on propia por ahora. Esto reemplaza la
+propuesta anterior de los compases 3 a 21 y la b\'usqueda de otra partitura
+orquestal; la partitura coral SATB deja de ser necesaria para el hito H3 (se
+conserva como referencia). La pregunta de si ``vuelve con m\'as fuerza'' queda
+fuera de este primer paso. Una continuaci\'on propia sigue siendo una opci\'on
+para la reinterpretaci\'on (hito H4), solo si el autor la pide.
+
+\section{El pasaje elegido y c\'omo conseguir las notas (mensaje 10)}
+\begin{itemize}
+  \item El autor quiere el pasaje m\'as caracter\'istico del \emph{Lacrimosa},
+        hacia la mitad: un llanto que primero se calma, luego algo ocurre y
+        vuelve con m\'as fuerza, llora con m\'as fuerza, y al final se calma.
+        Quiere comprobar si \texttt{.nava} transmite la misma emoci\'on. Lo
+        juzgar\'a escuchando.
+  \item El autor cre\'ia que Claude ya sabr\'ia las notas. Claude reconoce la
+        pieza pero \textbf{no debe transcribirla de memoria como si fuera
+        fiel}: buscar la partitura de dominio p\'ublico (por ejemplo, en
+        IMSLP o en la Choral Public Domain Library), identificar los
+        compases del pasaje, y transcribir desde ah\'i. Lo transcrito de
+        memoria se marca ``sin verificar''.
+  \item Si no se puede identificar el pasaje con seguridad, preguntar al
+        autor con la partitura delante; no adivinar.
+\end{itemize}
+
+\section{Aclaraci\'on sobre el espacio 3D (mensaje 10)}
+El autor entiende que con dos o\'idos y altavoces o aud\'ifonos corrientes lo
+seguro es la posici\'on lateral, y que lo de arriba y abajo parece depender de
+la forma compleja del o\'ido. Eso es lo que se hace por ahora. Nota t\'ecnica
+para el futuro: el efecto binaural con filtros que imitan la oreja (HRTF)
+\emph{s\'i} puede dar sensaci\'on de altura y de delante--detr\'as con
+aud\'ifonos, pero var\'ia mucho de persona a persona y no es fiable; por eso se
+deja para despu\'es y est\'a en \texttt{03\_pendientes.tex}.
+
+\section*{Estado tras el mensaje 15 (\texttt{/goal}: música lista para Matrix\_Player)}
+Hecho el 2026-12-16: núcleo completo y probado (tareas 2 a 8 del plan), transcripción
+de los compases 1--8 de Mozart (\textbf{sin verificar}) en \texttt{examples/lacrimosa.nava},
+decodificador \texttt{.nava} en \texttt{audio\_engine} y caso \texttt{NAVA} en
+Matrix\_Player (\textbf{sin commit}; se activa con \texttt{-DAE\_NAVA\_DIR=/ruta/a/musicAudioCreator}).
+La biblioteca de Matrix\_Player solo indexa \texttt{.flac}/\texttt{.wav}, así que para oírlo
+ya mismo hay un WAV 24 bits/96 kHz en \texttt{dist/biblioteca\_matrix/}. Pendiente: que el autor
+escuche y compare con la partitura; decidir si Matrix\_Player indexa \texttt{.nava} en su biblioteca.
+Dudas de lectura conocidas: compás 1 del violín I, grupo 4 (C6 con becuadro dudoso); órgano
+supuesto como doble del bajo.
+
+\section*{Traspaso al chat nuevo (2026-12-16T04:36:00Z, mensaje 18)}
+\textbf{Léase en este orden:} \texttt{CLAUDE.md}, \texttt{docs/07\_piedra\_angular.tex}
+(todo lo que existe y por qué), \texttt{docs/08\_linea\_de\_tiempo/cronologia.tex}
+(qué pasó y cuándo, con fuentes), \texttt{docs/02} (mensajes textuales 1 a 18 más los
+recuperados), y esta sección.
+
+\textbf{Dónde quedó todo.}
+\begin{itemize}
+  \item Este proyecto: todo commiteado en local (rama \texttt{main}, sin remoto, autor \texttt{nava}).
+        Compilar y probar: \texttt{cmake --preset linux-debug \&\& ninja -C build/linux\_debug check}
+        (seis pruebas, todas pasan).
+  \item \textbf{Sin commit} (decisión del autor pendiente): en
+        \texttt{../Matrix\_Player}: \texttt{core/CMakeLists.txt}, \texttt{core/src/decoder.cpp};
+        en \texttt{../Matrix\_Player/framework/audio\_engine}: \texttt{CMakeLists.txt} y
+        \texttt{backends/nava/}. Matrix\_Player tiene además cambios propios del autor
+        (\texttt{packaging/arch/PKGBUILD}, \texttt{documentationApa.pdf}) que
+        \texttt{git\_wrapper commit} incluiría: no commitear allí sin preguntar.
+  \item Para oírlo: WAV de 24 bits y 96 kHz en \texttt{dist/biblioteca\_matrix/} (ignorado por git;
+        se regenera con \texttt{build/linux\_debug/nava render examples/lacrimosa.nava --rate 96000 -o ...}).
+        Para Matrix\_Player leyendo el \texttt{.nava}: configurar con
+        \texttt{-DAE\_NAVA\_DIR=/home/nerio/code/minervarr/musicAudioCreator} (la prueba se hizo en
+        un árbol de construcción temporal; no quedó en el proyecto).
+\end{itemize}
+
+\textbf{Siguiente paso, y es del autor:} escuchar el WAV y decir qué compás o parte suena mal.
+Cada corrección se hace en \texttt{tools/transcripcion/lacrimosa\_c1\_8.py} y se regenera el
+\texttt{.nava}. Después: decidir si Matrix\_Player indexa \texttt{.nava}, cómo commitear los cambios
+del motor, y ratificar la sintaxis de \texttt{envolvente} (comas). Luego, hitos H4 a H6 del mapa de ruta.
+
+\textbf{Reglas que no se olvidan.} Responder siempre en español; guardar cada mensaje del autor
+textual en \texttt{docs/02} \emph{y} su evento en \texttt{docs/08/generar.py}; no repetir preguntas
+(sección ``Ya respondido''); \texttt{git\_wrapper}, nunca \texttt{git}; repositorio local, jamás remoto;
+no incluir el motor aquí; \texttt{.tex} para documentar; nada es ``fiel'' hasta que el autor lo oiga.
+La carpeta \texttt{/home/nerio/docs/utecINDE} es un asunto personal del autor: solo se tomó
+su \emph{método} de cronología; no usar ni citar su contenido.
+
+\section*{Regla permanente de fechas (mensajes 19 y 20, 2026-12-16)}
+\textbf{Toda fecha y hora, en todo documento, archivo, nota y mensaje de commit, va en ISO 8601,
+UTC puro: \texttt{AAAA-MM-DDThh:mm:ssZ} (por ejemplo \texttt{2026-12-16T04:34:13Z}), sin
+modificador de zona horaria}: ni \texttt{+00:00}, ni \texttt{UTC} escrito aparte, ni conversiones a
+Lima u otra zona. Fecha sola: \texttt{AAAA-MM-DD}. Precisión menor: \texttt{AAAA-MM-DDThh:mmZ}.
+Si una fuente trae otra zona, se convierte a UTC y se anota que se convirtió. ``Desde ahora y para
+siempre'' (autor).
+
+\section*{Traspaso actualizado (2026-12-16T05:31Z, mensajes 22 a 31)}
+Lo que cambió desde el traspaso anterior (que queda arriba por historia):
+\begin{itemize}
+  \item \textbf{Lectura digital de la edición de André} (mensajes 22 a 26): \texttt{assets/lacrimosa\_andre.musicxml},
+        verificada por medición de píxeles; método y estado por voz en \texttt{docs/09\_lectura\_andre.tex}.
+        Quedó una sola nota dudosa (B3 del tenor, compás 6, en rojo). La lectura destapó cuatro errores de la
+        tabla vieja (alto c.~8, tenor c.~4, bajo c.~3, órgano).
+  \item \textbf{El \texttt{.nava} se genera desde ese MusicXML} (\texttt{tools/transcripcion/lacrimosa\_c1\_8.py},
+        sin tabla propia), con el crescendo del compás 7 (+6~dB escalonados, provisional). El autor lo oyó: ``está mejor''.
+  \item \textbf{Sistema de versiones} (mensaje 29): \texttt{examples/lacrimosa/} con \texttt{v1-fiel.nava}
+        (congelada, solo lectura, SHA-256), \texttt{v2-electronica.nava} y \texttt{versiones.lista};
+        herramienta \texttt{tools/versiones.py} (\texttt{listar}, \texttt{verificar}, \texttt{nueva}, \texttt{renderizar}).
+        Regla: una versión nunca se sobrescribe; lo nuevo es otra versión.
+  \item \textbf{Síntesis electrónica, formato \texttt{NAVA 1}} (mensajes 28 y 30): diseño en
+        \texttt{docs/10\_diseno\_sintesis.tex}; código en \texttt{src/synth.cc} y \texttt{src/parser.cc};
+        pruebas en \texttt{tests/synth\_test.cc} (siete pruebas en total, todas pasan). \texttt{NAVA 0} suena igual que antes.
+  \item \textbf{Versión 2 del \emph{Lacrimosa}} (reinterpretación electrónica, mismas notas), generada por
+        \texttt{tools/transcripcion/lacrimosa\_electronica.py}. WAV de ambas versiones:
+        \texttt{python3 -I tools/versiones.py renderizar lacrimosa --rate 96000} (salida en \texttt{dist/versiones/lacrimosa/}, ignorada por git).
+        El autor: ``es una interpretación, me encanta el progreso'' (mensaje 31).
+\end{itemize}
+\textbf{Sin commit} (decisión pendiente del autor): todo lo anterior en este repositorio, y los cambios de
+Matrix\_Player y \texttt{audio\_engine} descritos arriba. \textbf{Siguiente:} que el autor diga qué ajustar de la v2
+(v3), o pasar a la etapa 2 de la síntesis (reverb, eco, coro, \emph{sidechain}); decidir si Matrix\_Player indexa
+\texttt{.nava}; ratificar la sintaxis de \texttt{envolvente}.
+
+\textbf{Regla permanente (mensaje 31): documentar cada paso por defecto.} Al terminar cualquier paso:
+(1) guardar el mensaje del autor textual en \texttt{docs/02}; (2) añadir los eventos a
+\texttt{docs/08\_linea\_de\_tiempo/generar.py} y regenerar; (3) actualizar traspaso, piedra angular, pendientes o
+mapa de ruta si cambiaron; (4) ejecutar \texttt{python3 -I tools/cierre.py}, que avisa de lo que falte.
+
+\section*{Principio rector y criterio de lanzamiento (mensajes 35 y 36, 2026-12-16)}
+\textbf{Un máster de calidad infinita guía el proyecto sobre todo lo demás} (indiscutible). Texto completo, reglas
+derivadas, criterio de lanzamiento y plan de DSD nativo con Vulkan en \texttt{docs/11\_principio\_rector.tex}; está
+también al comienzo de \texttt{CLAUDE.md} y en la memoria permanente. Estado: la etapa 1b de la síntesis
+(osciladores de Fourier exactos, sobremuestreo configurable, sin normalizaciones, exportación f32/f64 y DXD) está
+\emph{diseñada y aprobada}, pendiente de implementar.
+
+\section*{Plan maestro (mensaje 37, 2026-12-16)}
+\textbf{No se escribe código de síntesis nueva hasta que el autor apruebe el plan} de \texttt{docs/12\_plan\_maestro.tex}
+(hitos M0 a M8, con criterio de aceptación). Reglas fijadas por el autor: \textbf{DSD solo nativo, jamás desde DXD};
+cómputo en Vulkan (la CPU solo como oráculo de pruebas); limitaciones de hardware de consumo aceptadas pero
+\emph{advertidas con claridad} en el programa y en el manual (\texttt{docs/13\_manual\_del\_programa.tex}); meta 1:1 o mejor;
+edición en tiempo real a futuro. La etapa 1b de \texttt{docs/10} queda absorbida en M1 a M5.
+
+\section*{Proyecto \texttt{vk\_compute} (mensaje 38, 2026-12-16)}
+Creado en \texttt{/home/nerio/code/minervarr/vk\_compute} (repositorio local, sin \emph{commit}): el motor de cómputo con Vulkan, reutilizable como submódulo.
+Contiene el esqueleto compilable, \texttt{CLAUDE.md} y los documentos 00 a 08 para que una IA dentro de esa carpeta lo construya (hitos V0 a V10).
+Revisión de huecos en su \texttt{docs/07\_lo\_que\_falta.tex}: \textbf{decisiones abiertas del autor}: licencia de vk\_compute; política de pico para DSD nativo;
+qué significa «tiempo real» y qué hacer ante un vaciado; si se instala \emph{lavapipe} de 64 bits. \textbf{Siguiente:} que el autor autorice trabajar en V1 y, más adelante,
+añadir el submódulo a este proyecto.
+
+\section*{Decisiones del autor del mensaje 39 (2026-12-16)}
+Licencia de \texttt{vk\_compute}: \textbf{AGPLv3} (aplicada). Políticas de banda («prefiero que sobre»), de picos (ganancia constante, declarada y reversible; nunca eliminar datos), de
+vista previa por niveles y de \emph{lavapipe} (no se instala): ver \texttt{docs/11}, \texttt{docs/12} y \texttt{docs/13}. \textbf{Queda pendiente de confirmar por el autor}: que
+\texttt{musicAudioCreator} sea también AGPLv3 (necesario para usar vk\_compute como submódulo; no hay \texttt{LICENSE} aquí y no se creó ninguno sin preguntar).
+
+\section*{Traspaso de cierre de sesión (2026-12-16T07:11:00Z)}
+\textbf{Para continuar mañana.} Léase primero \texttt{CLAUDE.md}, luego esta sección.
+\subsection*{Estado}
+Nada está confirmado en \texttt{git} (ni \texttt{musicAudioCreator} ni \texttt{vk\_compute}); nada se subió. \texttt{python3 -I tools/cierre.py} da ``ok'' y \texttt{check} pasa en ambos proyectos.
+\textbf{Licencia}: AGPLv3 en los dos (\texttt{LICENSE} en la raíz; \texttt{vk\_compute} con etiquetas SPDX; en \texttt{musicAudioCreator} faltan las etiquetas por archivo, opcional).
+\subsection*{Decisiones sobre DSD (mensajes 39 a 48)}
+\begin{itemize}
+  \item \textbf{El máster es el \texttt{.nava}} (calidad infinita). WAV flotante, DXD y DSD son \emph{exportaciones}, muestras de la misma función. Mi frase ``el máster es la coma flotante'' estaba mal y fue corregida.
+  \item \textbf{DSD nativo sigue siendo requisito de publicación} (principio rector). Retirada mi recomendación de bajarlo a opcional.
+  \item \textbf{Picos}: nunca se elimina un dato. Al reproducir, \emph{todo} formato (también la coma flotante) debe caber en el 100\,\% del equipo con una ganancia constante, declarada y reversible. DSD pide algo más de margen (el modulador se vuelve inestable antes del 100\,\%; el 50--70\,\% es un ejemplo, \textbf{se mide en M6}). Ese margen cuesta unos 3 a 6~dB, no el 30\,\% de la información.
+  \item \textbf{Banda}: ``prefiero que sobre a que falte''; generosa, medida en M6. El ruido ultrasónico y los tonos fantasma son propios de \emph{cualquier} modulador de 1 bit, nativo o convertido; el \emph{dither} no se pone por defecto, solo como opción si la medición lo pide.
+  \item \textbf{Vista previa en 4 niveles} (borrador CPU, media, alta, real GPU); pausa con aviso ante vaciado. Sin \emph{lavapipe}.
+  \item \textbf{Investigación en M6}: modulador propio, el mejor medido (no existe el perfecto): mirar hacia adelante sobre la función exacta; banco de pruebas (ruido en banda, amplitud estable, tonos, ultrasonido); prueba A/B con nivel igualado en el equipo del autor.
+\end{itemize}
+\subsection*{Preguntas abiertas para mañana}
+\begin{enumerate}
+  \item ¿Primer commit (\texttt{git\_wrapper commit}) en \texttt{vk\_compute} y en \texttt{musicAudioCreator}? Hace falta para usar \texttt{vk\_compute} como submódulo.
+  \item ¿Apruebas el plan de \texttt{docs/12} y empezamos por M0 (no cambia el sonido)?
+  \item ¿Etiquetas SPDX en cada fuente de \texttt{musicAudioCreator}?
+  \item ¿AGPL ``solo versión 3'' o ``versión 3 o posterior''?
+  \item Instrumentos con nombre: carpeta común o por pieza (\texttt{docs/14}). Sigue pendiente el v3 (seguimiento de tecla del filtro).
+\end{enumerate}
+\textbf{No se ha escrito código de DSD ni de Vulkan.} Cualquier trabajo en Matrix\_Player, el motor de audio o \texttt{pureFrameworkLibs} requiere permiso del autor.
+
+\section*{Traspaso: tema para Opus (2026-12-16T22:49:45Z)}
+El autor quiere llevar a otra sesión (Opus) la discusión sobre un formato de distribución digital puro para el máster de calidad infinita, posible aporte original. Todo está en \texttt{docs/15\_discusion\_formato\_distribucion.tex} (pregunta, explicaciones, alternativas, lo que falta medir y un texto para pegar al empezar) y en los mensajes 50 a 53 de \texttt{docs/02}. \textbf{Nada de lo teórico está medido}: el primer paso propuesto es un modulador propio y medir ruido en banda, ruido ultrasónico y nivel máximo estable. Sin \emph{commit}; el autor decide cuándo.
+
+\section*{Traspaso: plan del modulador de integral exacta (2026-12-16T23:09:45Z)}
+Sesión con Opus 5.5 (mensajes 54 a 56). Respuesta a la pregunta de \texttt{docs/15} (sección ``Respuesta de Opus''). El autor pidió un plan muy
+detallado para que lo ejecute Sonnet: \texttt{docs/16\_plan\_modulador\_integral\_exacta.tex}. Contiene:
+\begin{itemize}
+  \item Comparación \textbf{teórica} DSD64 a DSD1024 (\texttt{python3 -I tools/modulador/teoria\_ntf.py}): banda limpia bajo el ruido térmico de
+        $\sim$20~kHz (DSD64) a $\sim$250~kHz (DSD1024). Nada medido. \textbf{Sin tasa de referencia} (mensaje 57): yo había propuesto DSD512 como
+        referencia y el autor lo corrigió; el máster es la función, la exportación la condiciona quien exporta y el motor da el máximo del
+        dispositivo. La tabla es información para el aviso y el manual (\texttt{docs/13}).
+  \item \textbf{Decisiones del autor (mensajes 56 y 57)}: erradicar el \emph{cálculo por muestras} (PolyBLEP, filtro discreto, distorsión con FIR
+        $4\times$, ruido por muestras); \textbf{regla permanente: nada de valores discretos, todo continuo} (\texttt{docs/11}, ``Regla de
+        continuidad''); la v2-electronica queda congelada y se hará una \textbf{versión nueva} (v3) con los bloques continuos. Diseño en
+        \texttt{docs/16}, sección 3 (el ruido será una serie de Fourier aleatoria determinista). Antes de programar la etapa R se presenta el diseño
+        concreto al autor.
+  \item Siguiente paso propuesto: E1 (banco de medición en Python estándar) y E2 (modulador de referencia). No se ha empezado. Sin \emph{commit}.
+\end{itemize}
+
+\section*{Traspaso: etapas E1 a E4 del plan del modulador, hechas y MEDIDAS (2026-12-16T23:39:19Z)}
+Mensaje 58: implementar los apuntes de Opus. Hecho: E1 (\texttt{tools/modulador/medir.py}, validado), E2 (\texttt{modular.py}), E3 (\texttt{integral.py}) y E4
+(\texttt{busqueda.py}); todo en Python estándar, sin tocar el núcleo. Resultados completos y honestos en \texttt{docs/17\_resultados\_modulador.tex} y crudos en
+\texttt{tools/modulador/resultados/}. Lo esencial:
+\begin{itemize}
+  \item La banda limpia medida coincide con la teórica ($\sim$10--15\,\%); el modelo teórico es conservador (el error real no es blanco). DSD512 orden 7 ceros 100k: limpio hasta 146~kHz.
+  \item \textbf{La regla $\max|H|=1{,}5$ no garantiza estabilidad} (muchos diseños de orden 7--9 se vuelven inestables); la forma en cascada no lo arregla.
+  \item Nivel que aguantó la prueba corta ($2^{20}$ bits): 45 a 55\,\%. \textbf{No es un techo}: el revisor Opus lo vio caer con $2^{24}$ bits a 0,50; probablemente $\leq$45\,\% (ver \texttt{docs/17}, correcciones y sección de revisión).
+  \item Integral exacta: rechazo del replegado de 49~dB por cada $k$ (DSD64), tal como predice la teoría; con $k=3$ queda en el suelo del modulador.
+  \item Búsqueda hacia adelante: $M=1$ idéntico a E2 (prueba aprobada); $M=32$, $D=128$ sube el nivel que aguanta de 0,50 a 0,70 (provisional), con $\sim$2~dB más de ruido y $\sim$30--66$\times$ de tiempo (corregido por la revisión).
+\end{itemize}
+\textbf{Pendiente, necesita al autor}: (1) \textbf{R}: presentarle el diseño concreto de los bloques continuos (onda por armónicos, filtro exacto, distorsión, ruido como serie de Fourier) y la versión v3 antes de programar; (2) \textbf{E5}: su visto bueno al paso al núcleo C++, y si se usa el lazo simple o la búsqueda; (3) si el techo medido entra en el aviso de exportación y en \texttt{docs/13}. Sin \emph{commit}; el autor decide cuándo.
+
+\section*{Traspaso: mejoras previas a R y E5 hechas (2026-12-17T00:52:30Z)}
+Meta del autor: mejorar antes de pasar a R y E5. Hecho y medido (detalle en \texttt{docs/17}, secciones 6.1 a 6.7; crudos en \texttt{tools/modulador/resultados/}):
+\begin{itemize}
+  \item \textbf{Estabilidad larga} ($2^{24}$ bits, 6 señales): con el $\max|H|=1{,}5$ del plan aguanta solo 0,45 (orden 7) y 0,40 (orden 9); con 1,4 aguanta 0,60 con $\sim$10~dB más de ruido en banda; con 1,3 aguanta 0,70 con $\sim$23~dB más. Es una decisión del autor (propuesta: 1,4, a confirmar escuchando).
+  \item \textbf{Cascada de secciones} necesaria desde DSD1024 orden 7 (la forma directa pierde $\sim$20~dB); E5 debe usarla.
+  \item \textbf{Tonos de reposo} con continua pequeña (DSD64: $-109$ a $-125$~dB con 0,001) por encima del ruido térmico: sin mitigación; decisión del autor.
+  \item La búsqueda hacia adelante mejora la estabilidad también en corridas largas ($M=8$: 0,55; $M=32$: 0,65, solo 0,74~s); coste $\times17$ y $\times69$.
+  \item Cuadratura de E3 validada sin circularidad (error $\sim5\cdot10^{-16}$). Diagnósticos guardados como scripts.
+\end{itemize}
+\textbf{Siguen pendientes y necesitan al autor}: R (presentar el diseño concreto antes de programar), E5 (visto bueno), $\max|H|$ por defecto, lazo simple o búsqueda, política ante inestabilidad (propuesta en \texttt{docs/17}, sin código) y mitigación opcional de tonos de reposo. Sin \emph{commit}.
+
+\section*{Traspaso: prueba con la Lacrimosa real (2026-12-17T01:29:36Z)}
+Mensaje 60: probar el modulador con el \texttt{.nava} de Lacrimosa (\texttt{v1-fiel}). Hecho y medido (\texttt{docs/17}, sección 7): se evalúa la función a DSD64 en flujo con la interfaz C (\texttt{libnava.so} compilada fuera del repo) y se modula sin guardar PCM. \textbf{Sin ganancia el lazo cae en el crescendo final (32,6~s, pico 0,945), ni con $\max|H|=1{,}2$}; con ganancia constante $-6$~dB ($\max|H|=1{,}5$) o $-3{,}7$~dB (1,4) aguanta los 39,7~s en ambos canales, con ruido en banda $-149$ y $-139$~dB (SNR media 120--130~dB; espectro medido en el 25\,\% de la pieza). No hay DSF/DFF ni escucha. Siguen pendientes las decisiones del traspaso anterior y una nueva: \textbf{ganancia constante por defecto de la exportación} (la política del mensaje 39 la declara; hoy hay que elegirla con la sonda). Sin \emph{commit}.
+
+
+\section*{Traspaso: receptor de espectro amplio (mensaje 61, 2026-12-17T03:04:43Z)}
+El autor cambia el receptor: un animal imaginario que oye todas las frecuencias; las cifras de 0--20~kHz ($-149$/$-139$~dB) son una precisi\'on innecesaria para \'el. An\'alisis hecho y medido en \texttt{docs/17}, secci\'on 8 (\texttt{tools/modulador/amplio\_espectro.py}). Conclusiones: el ruido total de un flujo de 1 bit no depende de la tasa ni del lazo (SNR en toda la banda $=-8$~dB); sin techo $B_a$ declarado no hay SNR; el ruido ``ultras\'onico'' pasa a ser audible; ensanchar la banda protegida baja la SNR en las bandas bajas y exige tasa (0--100~kHz con SNR $\ge100$~dB pide DSD256). \textbf{Pendiente del autor:} declarar el techo $B_a$ del animal (100~kHz, 300~kHz, otro) y si se acepta que la tasa m\'inima salga de $B_a$. R y E5 siguen sin empezar.
+
+
+\section*{Traspaso: pureza, DSD frente a PCM (mensaje 62, 2026-12-17T03:22:38Z)}
+El ``animal'' es una filosof\'ia (representaci\'on pura sin l\'imite de banda). Pregunta: si DSD inyecta ruido, ¿descartarlo?, ¿el PCM tambi\'en modula? Respuesta te\'orica en \texttt{docs/17}, secci\'on 9: el ruido de cuantizaci\'on es de cantidad, no de tipo (24 bits: $-146$~dB totales; 1 bit: $-8$~dB); $\ge$ 19--21 bits ya queda bajo el suelo t\'ermico hasta Nyquist; el \'unico objeto sin techo es el \texttt{.nava}. \textbf{Decisi\'on pendiente del autor:} si el DSD se descarta, se relega a exportaci\'on opcional con aviso, o se mantiene como criterio de lanzamiento (CLAUDE.md y \texttt{docs/11} dicen DSD nativo obligatorio). No se ha cambiado nada.
+
+
+\section*{Traspaso: decisi\'on sobre el formato de lanzamiento (mensaje 66, 2026-12-17T04:14:11Z)}
+Decidido (provisional): DSD nativo como exportaci\'on principal, orientado a 0--20~kHz, porque el modulador sin conexi\'on en software/GPU es m\'as preciso que los moduladores en tiempo real de los DAC; NO es m\'etodo final ni est\'a alineado con la filosof\'ia; objetivo abierto: buscar un m\'etodo que s\'i lo est\'e. Detalle y observaciones en \texttt{docs/17}, secci\'on 10; pendiente en \texttt{docs/03}. R y E5 siguen sin empezar; la ganancia y el $\max|H|$ por defecto siguen sin decidir.
+
+
+\section*{Traspaso: discusi\'on y propuesta tras el mensaje 67 (2026-12-17T04:19:03Z)}
+Orden del autor: decir \emph{Homo sapiens sapiens}, no ``humano''. Propuesta (no decidida) en \texttt{docs/17}, secci\'on 11: banda protegida 0--20~kHz (continua incluida); DSD128 como m\'inimo por defecto; pol\'itica de ganancia autom\'atica constante y declarada (pasos de 0,5~dB, 1~dB de margen, tope 0~dB); $\max|H|=1{,}4$ con DSD128; E5 antes de R para poder escuchar. Esperan decisi\'on del autor.
+
+
+\section*{Traspaso: decisiones del mensaje 68 y c\'omo retomar (2026-12-17T04:23:56Z)}
+\textbf{Decidido:} DSD128 m\'inimo; pol\'itica de ganancia B con $\max|H|=1{,}4$; E5 antes de R; prohibido normalizar, comprimir, limitar o recortar la salida (solo ganancia constante declarada). \textbf{Pr\'oximo paso:} E5 (n\'ucleo C++: modulador en cascada, entrada en flujo desde el renderizador, escritor DSF, pruebas \texttt{ctest} bit a bit contra \texttt{tools/modulador/}, informe/aviso con la ganancia declarada; DSD128 por defecto). Para ver c\'omo se llam\'o la funci\'on del n\'ucleo desde Python: \texttt{tools/modulador/prueba\_nava.py} (compilaci\'on de la biblioteca en su cabecera). Antes de programar R: presentar su dise\~no (\texttt{docs/16}, secci\'on 3). Pendiente sin medir: Lacrimosa real en DSD128. No hay commit; lo decide el autor.
+
+\section*{Traspaso: erradicaci\'on de la distorsi\'on y efectos finitos por concepci\'on (mensaje 69, 2026-12-17T04:28:07Z)}
+\textbf{Decidido:} se erradica \texttt{distorsion} (suave, dura, pliegue) y todo efecto de cantidad finita desde su definici\'on; regla de descarte autom\'atico (``prueba de concepci\'on'', \texttt{docs/11}). Aclarado: \emph{continuo} = infinitos valores dentro de un rango; \emph{discreto} = finito o separado. \textbf{Pendiente al retomar:} quitar \texttt{distorsion} del analizador y del n\'ucleo cuando se escriba el c\'odigo (no se toca la v2, congelada); la v3 no la lleva. Se explic\'o la excepci\'on de ganancia constante (no oculta ruido: es un solo n\'umero fijo para toda la pieza).
+
+\section*{Traspaso: refacci\'on a lo continuo y ruta (mensaje 70, 2026-12-17T04:32:21Z)}
+\textbf{Hecho:} se retir\'o todo el c\'odigo discreto (\texttt{src/synth.cc}; copia de registro en \texttt{archivo\_retirado/}); el analizador rechaza \texttt{distorsion} y \texttt{onda=ruido}; los tonos de s\'intesis quedan en silencio con aviso; la v2 queda como registro que ya no se lee; prueba guardiana de independencia de la tasa; \texttt{ninja check} verde. \textbf{Ruta y auditor\'ia:} \texttt{docs/18}. \textbf{Siguiente:} A1 (quitar la omisi\'on de Nyquist del maestro), A2 (limpiar \texttt{docs/10,12,13,16}), luego E5 con \texttt{v1-fiel} (no necesita bloques retirados). \textbf{Preguntas abiertas al autor:} P1 formas de LFO con saltos, P2 qu\'e ruido admite, P3 si cortar una serie por tolerancia declarada cuenta como continuo.
+
+\section*{Traspaso: respuestas del mensaje 71 (2026-12-17T04:36:49Z)}
+Sierra y cuadrada se admiten; el ruido va a la lista (\texttt{docs/03}); empezar por los cimientos. Se entreg\'o la lista de quehaceres (cimientos primero: A1, A2, E5 con \texttt{v1-fiel}); espera el visto bueno del autor para comenzar.
+
+\section*{Traspaso: ruta definitiva tras la compactaci\'on (mensaje 79, 2026-12-17T05:02:58Z)}
+Fases 0 y 1 hechas; seguir con 2, 3 y 4 de seguido seg\'un \texttt{docs/18} (``RUTA DEFINITIVA''). Registro de decisiones en \texttt{docs/19}. Reglas: revisar lo hablado antes de dudar (mensaje 78); no pedir permisos ya dados (mensaje 73); informar al terminar cada fase.
+
+\section*{Traspaso: fase 2 hecha (mensaje 80, 2026-12-17T05:20:42Z)}
+Modulador DSD en C++ (\texttt{src/dsd.cc}, id\'entico bit a bit al modelo de Python), integral exacta en flujo (\texttt{src/sampler.cc}), DSF, WAV sin recorte, comando \texttt{nava exportar} (PCM y DSD, informe, ganancia B). Primera exportaci\'on de la Lacrimosa fiel en \texttt{salidas/lacrimosa-v1-fiel/} (DSD128 con $-4{,}0$~dB declarados; DSD64; PCM 24@96k, f64@192k, 32@384k); cifras medidas en \texttt{docs/17} secci\'on 13. El autor puede escucharlas. Siguiente: fase 3 (escalera de precisi\'on, bloques continuos, v3), luego fase 4 (GPU).
+
+\section*{Traspaso: fases 3 y 4 hechas (mensajes 80 y 81, 2026-12-17T06:33:24Z)}
+\textbf{Fase 3:} bloques continuos (\texttt{docs/20}, \texttt{src/synthesis.cc}), v3-continua registrada, escalera de precisi\'on (\texttt{include/nava/precision.hh}: doble-doble y precisi\'on arbitraria propios, validados entre s\'i a $3\cdot10^{-32}$), banda DSD por omisi\'on $390{,}625\cdot N$~Hz. \textbf{Fase 4:} kernel de doble-simple en la GPU (\texttt{shaders/synth\_harm.comp}, \texttt{src/gpu\_synth.cc}, opci\'on \texttt{--gpu}); validado ($10^{-13}$ contra la CPU); interpolaci\'on cuadr\'atica, funci\'on evaluada una sola vez y varios hilos en la GPU: v3 DSD64 pas\'o de 2204~s a 87--100~s (2,2 a 2,5 veces la m\'usica); meta 1:1 \textbf{sin alcanzar}, cota medida en \texttt{docs/18}. \textbf{Pr\'oximo (decide el autor):} tablas en la GPU, o el diferido (ruido continuo, DFF, reproductor en vivo, pieza de metal'', multiplataforma). Lo que falta de la fase 3: la v\'ia PCM de muchos bits todav\'ia calcula en 53 bits (aviso en el informe); doble-doble no est\'a conectado a la s\'intesis. \textbf{Autor: escuchar} \texttt{v1-fiel}; la v3 se puede exportar con \texttt{nava exportar examples/lacrimosa/v3-continua.nava -o salida --dsd 64} (varios minutos).
+
+
+\section*{Traspaso: fase 4 cerrada y doble-doble en el PCM (mensajes 80 a 82, 2026-12-17T08:27:53Z)}
+\textbf{Meta 1:1 alcanzada en DSD64:} la v3 de la Lacrimosa (39,8~s) se exporta con \texttt{nava exportar examples/lacrimosa/v3-continua.nava -o salida --dsd 64 --gpu} en 29 a 34~s (86~s sin GPU; 28,8~s con \texttt{--gpu-rapido}, no recomendado). DSD128: 69,7~s, no alcanzado, el informe lo avisa. La limitaci\'on real era la CPU y una falsa compartici\'on entre moduladores, no la GPU (\texttt{docs/18}). \textbf{Doble-doble conectado al PCM de m\'as de 53 bits} (tonos cl\'asicos, n\'ucleo 0): validado contra un or\'aculo de 256 bits a $10^{-32}$; el entero de 64 bits escrito es exacto (\texttt{tests/pcm\_precise\_test.cc}); se corrigi\'o \texttt{dd\_round\_to\_int64}. \textbf{Cambios para el autor:} \texttt{--gpu} usa por omisi\'on el nivel exacto; el nivel r\'apido es opcional (\texttt{--gpu-rapido}). \textbf{Pr\'oximo (decide el autor):} DSD128 m\'as r\'apido que la m\'usica (mover la preparaci\'on de registros a la GPU), doble-doble en la s\'intesis continua, o lo diferido (ruido continuo, DFF, reproductor en vivo, ``pieza de metal'', multiplataforma). \textbf{Autor: escuchar} \texttt{v1-fiel}.
+
+
+\section*{Traspaso: doble-doble en la s\'intesis continua (mensaje 83, 2026-12-17T12:23:10Z)}
+El autor pidi\'o que eligiera yo, con base en lo ya dicho. \textbf{Eleg\'i (\texttt{docs/19}):} (1) DSD128 sin 1:1 se acepta y se avisa (mensaje 37: equipo de consumo, advertencia ``s\'uper clara'' en el programa y el manual; mensaje 75: s\'olo el tiempo limita); medido, la GPU sola ya necesita unos 39~s (\texttt{docs/18}); no se cambia el m\'etodo. (2) Doble-doble en la s\'intesis continua \textbf{se hizo} (mensajes 75, 76, 78: sin techo de precisi\'on). \textbf{Qu\'e hay:} \texttt{SynthTone::value\_dd} (\texttt{src/synthesis\_dd.cc}), la misma definici\'on del n\'ucleo 0 con error $\le10^{-29}$; or\'aculo independiente \texttt{tools/oraculo\_sintesis.py} (90 d\'igitos) y \texttt{tests/synth\_dd\_test.cc}; la v3 completa como PCM de 64 bits en 77~s. \textbf{Queda:} n\'ucleo mayor que 0 en doble-doble (sigue en 53 bits, con aviso), DSD128 sin 1:1 (aceptado), y la lista diferida (ruido continuo, DFF, reproductor en vivo, ``pieza de metal'', multiplataforma). \textbf{Autor: escuchar} \texttt{v1-fiel}.
+
+\section*{Traspaso: modo \texttt{--rejilla} y 1:1 en DSD128 (decisi\'on m\'ia, 2026-12-17T13:18:00Z)}
+\textbf{Qu\'e se hizo y por qu\'e.} Tras el mensaje 83 (el autor pidi\'o que eligiera yo) quedaba el DSD128 sin 1:1. A\~nad\'i, \emph{opcional y sin cambiar nada por omisi\'on}, la opci\'on 3 del mensaje 81 que el autor no eligi\'o: \texttt{nava exportar --dsd 128 --rejilla --gpu}. \textbf{El autor puede rechazarla} (se quita la opci\'on y nada m\'as cambia; fila en \texttt{docs/19}). Se evalua la funci\'on ya integrada cada $\approx$16 bits y se interpola; los bits junto a esquinas y a cambios del n\'umero de arm\'onicos bajo la banda se calculan exactos (\texttt{src/sampler.cc}, rama ``OWN-GRID MODE''; \texttt{SynthTone::band\_steps}).
+
+\textbf{Medido (v3, DSD128, 39,8~s de m\'usica):} 34,2 a 34,6~s con \texttt{--gpu} (\textbf{0,86 veces; 1:1 cumplido}) frente a 73,3~s por omisi\'on; mismos bits en dos ejecuciones; DSD64 15,5 a 15,9~s. Error de la funci\'on frente al c\'alculo exacto por bit: $7{,}1\cdot10^{-9}$ ($-160$~dB del pico) en 40 ventanas (\texttt{NAVA\_GRID\_SCAN=1 build/linux\_release/nava\_grid\_test}); la prueba corta de \texttt{ninja check} declara $5\cdot10^{-8}$. \textbf{Lecci\'on:} con 5 ventanas el error parec\'ia $3\cdot10^{-7}$ y con 40 era $4{,}6\cdot10^{-6}$ ($-104$~dB); la causa eran los escalones del n\'umero de arm\'onicos al cruzar la banda con el vibrato, comprobada fijando ese n\'umero (error $1{,}6\cdot10^{-12}$). No declarar una cifra de una muestra corta.
+
+\textbf{Ruido en banda, medido despu\'es (2026-12-17T14:11:04Z):} a DSD128 el archivo con \texttt{--rejilla} tiene el mismo ruido que el exacto dentro de 0,3~dB (0--20~kHz de $-168$ a $-181$~dB); a DSD64 tambi\'en (\texttt{docs/18}). \textbf{No medido, queda abierto:} el error sobre todos los bits de la pieza (son 40 ventanas) y la escucha. \textbf{Descartado con medida:} anclar las tablas a $1/1024$~s para todos los caminos (cambia la funci\'on por omisi\'on $4\cdot10^{-9}$ por un 10~\% de tiempo); s\'olo se usa dentro de \texttt{--rejilla}. 13 suites pasan en \texttt{ninja -C build/linux_debug check} (nueva: \texttt{grid}); nada est\'a en git (el repositorio es local, se hace commit s\'olo si el autor lo pide).
+
+\section*{CIERRE DE LA SESI\'ON y c\'omo continuar (mensaje 84, 2026-12-17T14:12:00Z)}
+El autor pidi\'o (mensaje 84) llegar pronto a una conclusi\'on y dejar todo listo para continuar. \textbf{Estado:} las fases 0 a 4 de la ruta definitiva (\texttt{docs/18}) est\'an hechas y validadas; \texttt{ninja -C build/linux\_debug check} pasa 13 suites sin avisos; nada est\'a en git (el repositorio es local; se hace commit s\'olo si el autor lo pide, con \texttt{git\_wrapper}).
+
+\textbf{Qu\'e queda y por qu\'e NO lo cierro yo} (todo es del autor o est\'a diferido por \'el):
+\begin{enumerate}
+  \item \textbf{Aceptar o rechazar \texttt{--rejilla}} (decisi\'on m\'ia, la opci\'on 3 del mensaje 81, que \'el no eligi\'o). Sin ella, DSD128 por omisi\'on tarda 73~s para 39,8~s de m\'usica (1,8 veces, avisado: mensaje 37). Con ella y \texttt{--gpu}, 34~s (0,86; 1:1), con error de funci\'on $7\cdot10^{-9}$ y ruido id\'entico. Si la rechaza: quitar la opci\'on (\texttt{src/sampler.cc} rama ``OWN-GRID MODE'', \texttt{SynthTone::band\_steps}, \texttt{kAnchorGrid}, \texttt{tests/grid\_test.cc}, \texttt{tools/nava/main.cc}, \texttt{DsdTarget.grid}).
+  \item \textbf{Doble-doble con n\'ucleo mayor que 0}: hoy 53 bits con aviso. En la s\'intesis continua el n\'ucleo mayor que 0 ya es de primer orden por definici\'on; en los tonos cl\'asicos pide reescribir la cuadratura en doble-doble. Queda para que lo decida el autor (\texttt{docs/18}).
+  \item \textbf{Lista de despu\'es} (\texttt{docs/18}, sin tocar): ruido continuo (con ayuda del autor), efectos nuevos (s\'olo si pasan el criterio del mensaje 75), DFF, reproductor en vivo en Matrix\_Player, la ``pieza de metal'', multiplataforma.
+  \item \textbf{La escucha} de \texttt{salidas/lacrimosa-v1-fiel/} (tarea 10 del plan, del autor).
+\end{enumerate}
+\textbf{El hook de objetivo} (``Terminar todas las fases reforzadas y validadas'') seguir\'a dando ``no cumplido'' mientras existan los puntos 1 a 3: son decisiones del autor, no trabajo pendiente m\'io de las fases.
+
+\textbf{Para retomar:} leer \texttt{CLAUDE.md} (punto 18), esta secci\'on, \texttt{docs/18} (fase 4 y modo \texttt{--rejilla}) y \texttt{docs/19}. Compilar: \texttt{cmake --preset linux-release \&\& ninja -C build/linux\_release nava}. Exportar: \texttt{nava exportar pieza.nava -o base --dsd 128 --gpu [--rejilla]}. Medir el error de la rejilla: \texttt{NAVA\_GRID\_SCAN=1 build/linux\_release/nava\_grid\_test} (1,5 min). Medir el ruido de un DSF: \texttt{python3 -I tools/modulador/medir\_dsf.py pieza.nava archivo.dsf GANANCIA\_DB SEG...} (unos 75~s por ventana). Trampas: el lazo de 1 bit es ca\'otico cerca de su l\'imite (la ganancia declarada puede salir $-3{,}5$ o $-4{,}0$~dB entre ejecuciones de CPU y GPU); los tiempos de la GPU port\'atil var\'ian hasta un 30~\%; una cifra de error de 5 ventanas no sirve (aqu\'i 3e-7 contra 4,6e-6 con 40).
+
+\subsection*{Texto de arranque para la conversaci\'on nueva (mensaje 85, 2026-12-17T14:36:21Z)}
+Pegar esto al abrir la conversaci\'on nueva (el autor lo pidi\'o en el mensaje 85):
+\begin{Verbatim}[breaklines=true,breaksymbol=,breakanywhere=true]
+Lee CLAUDE.md del proyecto y la ultima seccion de docs/01_handoff.tex
+("CIERRE DE LA SESION y como continuar") y su subseccion "Texto de arranque".
+Responde en espanol. Las fases 0 a 4 de docs/18 estan hechas y validadas;
+ninja -C build/linux_debug check pasa 13 suites; nada esta en git.
+Antes de programar, dime que decidiste y pideme decision sobre esto (docs/19):
+ 1. --rejilla (opcional, DSD128 a 34 s con --gpu, error 7e-9, ruido igual):
+    la anadio Claude, yo no la elegi: la acepto o la quito?
+ 2. Doble-doble con nucleo mayor que 0 (hoy 53 bits con aviso): se hace o se
+    descarta?
+ 3. Lista diferida: DFF, reproductor en vivo, pieza de metal, multiplataforma,
+    ruido continuo: cual primero?
+ 4. Escuchar salidas/lacrimosa-v1-fiel/ es tarea mia.
+El /goal "Terminar todas las fases reforzadas y validadas" de la sesion anterior
+no se hereda: no lo reactives sin que yo lo pida. Haz commit solo si te lo pido
+(git_wrapper).
+\end{Verbatim}
+\section*{Revisi\'on de calidad audi\'ofila (mensaje 86, 2026-12-17T14:48:29Z)}
+Sin tocar c\'odigo. \texttt{ninja -C build/linux\_debug check} pasa. Hallazgos, del m\'as grave al menor:
+\begin{enumerate}
+  \item \textbf{Relleno del DSF}: \texttt{write\_dsf} (\texttt{src/dsd.cc}) llena el \'ultimo bloque de 4096 bytes con \texttt{0x00}, es decir $-1$ constante (DC negativo a fondo de escala). Medido en \texttt{salidas/lacrimosa-v1-fiel/v1.dsd128.dsf}: 3791 bytes, 5,37~ms. Un reproductor que ignore el conteo de muestras da un golpe al final. Propuesta: seguir modulando silencio con el mismo lazo hasta llenar el bloque (nada inventado).
+  \item \textbf{Picos entre muestras en PCM entero}: la ganancia constante se decide con el pico en los instantes de muestreo (\texttt{src/export.cc}), no con el de la funci\'on continua; el conversor puede pasar de 0~dBFS al reconstruir. En la v1 no ocurre (pico $-0{,}49$~dBFS). Propuesta: medir el pico de la funci\'on continua de la banda exportada.
+  \item \textbf{Corte de banda abrupto en la s\'intesis}: con vibrato, un arm\'onico entra o sale de golpe al cruzar la banda (\texttt{SynthTone::osc}, \texttt{nmax}); deja un salto peque\~no. No medido.
+  \item \textbf{Validaci\'on d\'ebil del DSD de la s\'intesis continua} (n\'ucleo 3): \texttt{tests/dsd\_test.cc} \texttt{synth\_kernel} mide $2\cdot10^{-6}$ (unos $-106$~dB) y exige $2\cdot10^{-5}$; su referencia (punto medio a 64 veces la tasa) tiene un error del mismo orden, as\'i que no demuestra nada por debajo de eso, mientras el suelo en banda de DSD128 es $-168$~dB. No significa que est\'e mal: falta un or\'aculo independiente con n\'ucleo mayor que 0.
+  \item \textbf{PCM entero sin dither}: se redondea sin m\'as. Pregunta no obvia para el autor.
+  \item \textbf{Escucha}: el DSD sali\'o a $-4$~dB declarados y el PCM a 0~dB; comparar a igual nivel.
+\end{enumerate}
+\textbf{Propuestas deducidas de los mensajes (reversibles, pendientes de que el autor las vea):} quitar \texttt{--rejilla} (mensaje 57: rejilla propia solo donde no hay forma cerrada; mensaje 75: solo el tiempo puede limitar; mensajes 37 y 83: l\'imite de DSD128 aceptado y avisado); hacer el doble-doble con n\'ucleo mayor que 0 (mensajes 75, 76 y 78), que adem\'as da el or\'aculo del hallazgo 4; de la lista diferida, primero el reproductor (camino robusto al dispositivo, criterio de lanzamiento del mensaje 36). Orden propuesto: relleno del DSF, pico continuo, quitar \texttt{--rejilla}, doble-doble con n\'ucleo mayor que 0 y su or\'aculo, medir el corte de banda.
+
+\textbf{Mensaje 87 (dither):} el autor busca ``la mayor fidelidad''. Propuesta de Claude: dither TPDF solo en PCM entero de 20 bits o menos (el paso del formato queda por encima del ruido propio de los mejores conversores); de 21 bits en adelante, ninguno (s\'olo a\~nadir\'ia ruido). Siempre declarado en el informe y nunca en el maestro. Pendiente de que el autor lo confirme.
+
+\section*{Arreglos de la revisi\'on hechos y un hallazgo nuevo (mensaje 88, 2026-12-17T15:19:40Z)}
+El autor aprob\'o el orden (mensaje 88). \textbf{Hechos y probados} (\texttt{ninja -C build/linux\_debug check}: 12 suites, 0 fallos): (1) final del DSF con salida real del lazo; (2) pico de la funci\'on continua en PCM entero; (3) dither TPDF hasta 20 bits; (4) \texttt{--rejilla} retirado. Detalle en \texttt{docs/19} y en el manual (\texttt{docs/13}).
+
+\textbf{Hallazgo nuevo, medido antes del paso 5} (\texttt{tools/medidas/saltos\_de\_banda.cc}): el corte de banda abrupto de la s\'intesis deja, en la v3, 2274 saltos con banda 24~kHz (PCM a 48~kHz; el mayor $-88$~dBFS, mediana $-123$), 5232 con 50~kHz (DSD128; mayor $-105$, mediana $-139$) y 10064 con 96~kHz (PCM a 192~kHz; mayor $-119$, mediana $-153$). Lo que cae en 0--20~kHz de cada salto es $-8$, $-17$ y $-23$~dB del salto (c\'alculo con un pasabajos ideal). En DSD128 el peor queda unos $-122$~dBFS en banda, 46~dB por encima del suelo del modulador ($-168$). Inaudible en la pr\'actica, pero es el mayor error que queda en la exportaci\'on, por encima de todo lo dem\'as. Afecta al paso 5: con saltos, el n\'ucleo mayor que 0 en doble-doble (y su or\'aculo) tendr\'ia que localizar cada salto con precisi\'on de $10^{-30}$; con un borde suave no hace falta. \textbf{Pregunta al autor:} borde de banda suave (peso continuo que baja de 1 a 0 en el \'ultimo 2~\% de la banda) o dejarlo abrupto. Paso 5 en espera de esa respuesta.
+
+\section*{Meta de lanzamiento (mensaje 89, 2026-12-17T15:54:13Z)}
+El autor no quiere elegir detalles t\'ecnicos: la fidelidad manda y Claude decide. Respuesta a la pregunta del borde de banda: lo decide la medida contra una referencia de fuerza bruta (ver \texttt{docs/19}). El autor fij\'o el m\'etodo: primero un archivo fiel sin importar el tiempo; luego optimizaciones con los mismos bits, uno por uno. El texto para pegar en \texttt{/goal} est\'a en \texttt{docs/21\_meta\_lanzamiento.tex}. \textbf{Para retomar:} el autor pegar\'a esa meta; empezar por el punto 1 (referencia con redondeo certificado y or\'aculos con n\'ucleo mayor que 0), luego el punto 2 (borde de banda medido), y avisar al autor antes de cada fase (mensaje 74).
+
+\textbf{Mensaje 90 (2026-12-17T15:59:02Z):} el DSD fiel va primero (referencia de toda optimizaci\'on del DSD, sin importar el tiempo); sin modo borrador (el CD es una exportaci\'on fiel m\'as); toda optimizaci\'on que cambie un bit se elimina (hoy: \texttt{--gpu-rapido}, GPU doble-simple, tablas de anclas, salvo que se hagan id\'enticas). \texttt{docs/21} corregido: 9 condiciones.
+
+\textbf{Notas para quien retome:} (a) \texttt{git status} muestra decenas de archivos nuevos o modificados sin commit (todo el trabajo de las sesiones 2026-12-16 y 2026-12-17); el repositorio es local, sin remoto, y un commit lo decide el autor. (b) Lo \'ultimo medido (2026-12-17T14:11:04Z): ruido en banda del DSD con \texttt{--rejilla} igual al exacto dentro de 0,3~dB. (c) Archivos de trabajo fuera del repositorio (scratchpad de la sesi\'on, \texttt{/tmp/claude-1000/...}) pueden desaparecer: lo que importa est\'a en el repositorio y en \texttt{tools/modulador/resultados/}.
+
+\section*{Meta activa y fase 1: la referencia fiel del DSD (mensaje 91, 2026-12-17T16:00:43Z)}
+El autor activ\'o la meta con \texttt{/goal} (texto de \texttt{docs/21}, guardado como mensaje 91). Fase 1 hecha en c\'odigo y
+validada (detalle y n\'umeros en \texttt{docs/22}): \texttt{nava exportar --dsd} usa ahora \textbf{solo} la referencia fiel
+(\texttt{ReferenceDsd}): funci\'on completa en forma cerrada, integral exacta en doble-doble, redondeo certificado; or\'aculo
+independiente \texttt{tools/oraculo\_referencia.py} con 111 de 111 a DSD64/128/256 (\texttt{tests/reference\_test.cc}).
+Archivo de trabajo reanudable con clave SHA-256 propia (\texttt{src/sha256.cc}). \texttt{--gpu-rapido} eliminado; \texttt{--gpu}
+y \texttt{--banda} solo en PCM. Arreglo de paso: tres pruebas (\texttt{precision}, \texttt{pcm\_precise}, \texttt{gpu}) no
+ten\'ian \texttt{\#undef NDEBUG} y en release no comprobaban nada; ahora s\'i.
+
+\textbf{Sigue:} terminar las exportaciones fieles de la v1 y la v3 (DSD64/128/256; horas cada una; la primera, v1 DSD64, se
+lanz\'o en \texttt{salidas/referencia/}, con su registro \texttt{v1-fiel.dsd64.log}); luego la fase 2 (PCM fiel, borde de banda
+elegido midiendo) y la fase 3 (optimizaciones con los mismos bits; las del DSD pueden acelerar la propia referencia,
+porque el redondeo certificado hace que cualquier m\'etodo con cota honesta d\'e el mismo \emph{double}).
+
+\textbf{Primera referencia terminada (2026-12-17T19:38:28Z):} v1-fiel a DSD64 en 3~h~05~min, SHA-256
+\texttt{ee40d52e\ldots}, ganancia $-4{,}0$~dB, lazo estable, 20 valores no certificables declarados (detalle en
+\texttt{docs/22}). Las otras cinco (v3 DSD64; v1 y v3 a DSD128 y DSD256) corren en cola con
+\texttt{salidas/referencia/cola.sh} (reanudable; huellas en \texttt{salidas/referencia/huellas.txt}). Arreglo: el aviso de
+tiempo del DSD ya no sugiere \texttt{--banda} (solo vale para PCM).
+
+\section*{Fase 2 de la meta: el PCM fiel (2026-12-17, detalle en \texttt{docs/23})}
+\textbf{Medido} contra fuerza bruta (la funci\'on completa por un seno cardinal con ventana de Kaiser de $\pm20\,000$ muestras,
+\texttt{tools/medidas/borde\_de\_banda.cc}): el PCM de antes quedaba a $-99$~dBFS de la curva ideal en los ataques; los
+n\'ucleos B-spline peor. \textbf{Decidido} (Claude, reversible): el PCM fiel es esa misma integral exacta (momentos de Taylor
+en doble-doble por coeficientes exactos del n\'ucleo), con redondeo certificado a la cuadr\'icula del formato; el archivo
+empieza $N$ muestras antes del tiempo 0 (los ecos del filtro se conservan); archivo de trabajo reanudable por tasa.
+Validado: n\'ucleo $7{,}6\times10^{-19}$, muestras contra fuerza bruta $\le3\times10^{-18}$, mismos SHA-256 al repetir.
+L\'imite declarado: en f64 los valores de $-166$~dBFS o menos no siempre se certifican. \textbf{Eliminado} (mensaje 90): GPU
+doble-simple, tablas de anclas, \texttt{--gpu}, \texttt{--banda}, \texttt{--nucleo-pcm} (copia en
+\texttt{archivo\_retirado/gpu\_doble\_simple/}). Cola de DSD fieles: v3 DSD64 en curso (unas 18~h), luego v1/v3 a DSD128 y
+DSD256 (\texttt{salidas/referencia/cola.sh}).
+
+\textbf{Sigue:} fase 3 (las optimizaciones con los mismos bits: el redondeo certificado permite cualquier m\'etodo con cota
+honesta; prueba de SHA-256 de referencia contra optimizada), fase 4 (DFF, preajuste DXD, Matrix\_Player abre todo), las
+exportaciones fieles PCM de la v1 y la v3 a los formatos del punto 3, y el resto de la meta.
+
+\section*{Fase 4 de la meta (en parte, 2026-12-17)}
+\texttt{--dff} (DSDIFF con los mismos bits que el DSF) y \texttt{--dxd} (f32 a 352\,800~Hz) hechos y probados. Matrix\_Player
+abre y decodifica entero cada tipo de archivo exportado (sonda \texttt{matrix\_decoder\_probe} a\~nadida en su fuente,
+\texttt{tools/probar\_matrix.py} aqu\'i): WAV entero de 16, 20, 24, 33 y 64~bits, f32, f64, DSF, DFF y \texttt{.nava}. Falta
+pasarla por las exportaciones fieles finales de la v1 y la v3.
+
+\section*{Pruebas (2026-12-18)}
+\texttt{ninja check} pasa en release (28~min) y en debug (118~min), sin avisos del compilador ni de \texttt{clangd-ready}.
+Exportaci\'on fiel v3 DSD64 en curso (27~\% a las 4~h~25~min); despu\'es la cola hace v1 y v3 a DSD128 y DSD256.
+Paquete \texttt{dist/nava-0.1.0-linux-x86\_64.tar.zst} probado en entorno limpio. Falta: fase 3 (optimizaciones de bits
+id\'enticos), fase 6 (reproducci\'on con aviso de reserva), exportaciones PCM fieles finales y sus huellas.
+
+\section*{El archivo \texttt{.brava} (mensajes 101--103, 2026-12-19; detalle en \texttt{docs/24})}
+El autor acepta que la exportaci\'on final tarde, no acepta nada que cambie un bit, y propone un archivo intermedio para
+calcular por pedazos en una o muchas computadoras (incluso de forma comunitaria) y unir al final; lo nombra \texttt{.brava} y
+pide hacerlo primero, antes de las optimizaciones de mismos bits. \textbf{Hecho (etapa B1):} \texttt{src/brava.cc},
+\texttt{include/nava/brava.hh}; \texttt{nava brava [--parte K/N]}, \texttt{nava exportar --brava}, \texttt{--guardar-brava},
+\texttt{nava info x.brava}; el \texttt{.trabajo} anterior se importa solo (la v3 DSD64 al 32~\% no se pierde). Guarda los
+valores certificados antes del redondeo (no PCM ni PDM: decisi\'on de Claude, razones en \texttt{docs/24}); el lazo DSD sigue
+siendo uno y de corrido, pero lo caro (las integrales) se reparte. Pruebas: \texttt{tests/brava\_test.cc} (partes unidas
+= de una vez, SHA-256; rechazos nombrados; importaci\'on; un \texttt{.brava} PCM da 16, 24 bits y f32 iguales a los directos).
+Con la orden real, en una pieza corta: unir tard\'o 3,3~s frente a 139~s, mismos SHA-256.
+
+\textbf{Mensaje 103 (2026-12-19T00:08:56Z): ``/goal Terminar todas las etapas''.} Hechas seguidas, detalle en \texttt{docs/24}:
+\begin{itemize}
+\item \textbf{B2:} funciones matem\'aticas propias y correctamente redondeadas (\texttt{src/fmath.cc}, espacio
+  \texttt{nava::fm}). La libm de esta m\'aquina se equivoca en el \'ultimo bit en algunos casos (\texttt{log10} 30 de 1\,000),
+  pero los valores certificados no cambian: 6 partes reales (v1 y v3 DSD64, v1 PCM) dieron bytes iguales con el programa de
+  antes y el de despu\'es. Cada \texttt{.brava} anota \texttt{fm-1}.
+\item \textbf{O:} solo cambios que hacen las mismas operaciones en el mismo orden. Comprobados byte a byte contra el programa de
+  antes de O, y medidos (secci\'on ``Etapa O'' de \texttt{docs/24}). La convoluci\'on r\'apida y la precisi\'on a demanda se
+  rechazaron: no garantizan los mismos bytes.
+\item \textbf{C:} \texttt{nava coordinar}, \texttt{nava ayudar}, \texttt{nava verificar}, \texttt{prestar.sh} en el paquete
+  (\texttt{src/comunidad.cc}, sockets propios). Una parte se acepta con $C$ copias id\'enticas de ayudantes distintos, m\'as
+  una verificaci\'on al azar. Probado con un ayudante tramposo: el audio sale con el mismo SHA-256 que el directo.
+\end{itemize}
+Comprobaci\'on final (2026-12-19): \texttt{ninja check} pasa en release y en debug; GCC~16 y clang~23 dan los mismos bytes;
+el paquete \texttt{dist/nava-0.1.0-linux-x86\_64.tar.zst} se prob\'o en un entorno aislado con \texttt{prestar.sh}. Las pruebas
+que escriben archivos usan ahora una carpeta propia por proceso (dos compilaciones a la vez se borraban los archivos).
+\textbf{Sigue (el autor decide):} la comprobaci\'on larga de v1 DSD64 (debe dar \texttt{ee40d52e\ldots}) solo con permiso; un
+punto de encuentro en internet o el cifrado, solo si los pide (\texttt{docs/03}).
+
+\section*{Dos caminos y un muro (mensajes 105--109, 2026-12-19; detalle en \texttt{docs/25})}
+El autor pidi\'o un borrador r\'apido de la v3 para escuchar (hecho: \texttt{salidas/sin-precision/}) y propuso
+\texttt{renderizar --con-precision} / \texttt{--sin-precision}, con \texttt{exportar} como abreviaci\'on de lo preciso; su temor:
+que los dos caminos se mezclen. Hecho: bibliotecas \texttt{nava\_preciso} y \texttt{nava\_sin\_precision}
+(\texttt{src/sin\_precision/}); \texttt{nava\_muro} (copia compartida de lo preciso con \texttt{-Wl,--no-undefined}) detiene la
+compilaci\'on si lo preciso llama a lo sin precisi\'on; guardi\'an \texttt{tests/muro\_test.cc}. La \'unica mezcla hallada (el pico
+entre muestras del PCM entero se med\'ia con el \texttt{Sampler} y decid\'ia la ganancia) se quit\'o: ahora sale de las muestras
+certificadas con cota rigurosa (la ganancia puede variar en cent\'esimas de dB; las huellas DSD no cambian). Vista previa marcada en
+el nombre y dentro del WAV; informe preciso con SHA-256 de cada archivo.
+\textbf{Sigue (el autor decide):} \texttt{nava auditar} se descart\'o (msg 111); queda la revisi\'on minuciosa del c\'odigo preciso y la
+revisi\'on de los cambios del autor (commits \texttt{c4909b1}, \texttt{ba717c6}), que pidi\'o despu\'es del borrador.
+
+\section*{Instrumentos digitales (mensajes 113--127, 2026-12-20; detalle en \texttt{docs/26})}
+\textbf{Qu\'e pidi\'o el autor:} instrumentos \emph{digitales}, no simulados: arm\'onicos perfectos, cualquier altura y repertorio
+infinito, cada instrumento en su carpeta y con c\'odigo completamente separado. Pidi\'o piano, \'organo y viola (la cuerda frotada,
+con el nombre primigenio); m\'as adelante, coro y guitarra el\'ectrica. Lo pidi\'o como meta para trabajar sin parar y sin
+preguntas (msg 125). Nunca menus de preguntas: preguntas abiertas en prosa (msg 117).
+
+\textbf{Hecho:}
+\begin{itemize}
+  \item \texttt{instrumentos/\{organo,piano,viola\}/}, cada uno con:
+        \begin{itemize}
+          \item datos y lector de formato;
+          \item \texttt{preciso/} en doble-doble, dentro de \texttt{nava\_preciso} y del muro;
+          \item \texttt{sin\_precision/} en \texttt{double}, para la vista previa;
+          \item un or\'aculo independiente, \texttt{oraculo.py}.
+        \end{itemize}
+  \item La costura con la referencia fiel es \texttt{src/instrumento.hh}: cortes exactos, Gauss 16/11 y redondeo certificado sin
+        cambios. La vista previa usa \texttt{src/sin\_precision/instrumento\_rapido.hh} desde \texttt{render()}.
+  \item \texttt{tests/instrumentos\_test.cc} comprueba:
+        \begin{itemize}
+          \item los or\'aculos: \'organo $2\cdot10^{-29}$, piano $5\cdot10^{-31}$, viola $1{,}4\cdot10^{-30}$;
+          \item el guardi\'an de la tasa: valores id\'enticos a 48 y 96~kHz en los dos caminos;
+          \item vista previa contra camino preciso: menos de $10^{-11}$;
+          \item nueve l\'ineas inv\'alidas rechazadas;
+          \item 256 bits DSD64 certificados por instrumento.
+        \end{itemize}
+  \item \texttt{tests/muro\_test.cc} revisa tambi\'en \texttt{instrumentos/*/preciso}.
+  \item Versiones nuevas: \texttt{v4-viola-organo} y \texttt{v5-piano}, generadas desde la v1-fiel. Sus vistas previas completas
+        tardan unos segundos y estan en \texttt{salidas/sin-precision/}.
+  \item \texttt{tools/fragmento.py} corta fragmentos cortos para exportarlos con precisi\'on (msg 127); quedan en \texttt{salidas/con-precision/} (msg 128).
+\end{itemize}
+
+\subsection*{Bloqueos para el autor}
+\begin{itemize}
+  \item \textbf{Escuchar} las vistas previas de v4 y v5 y los fragmentos con precisi\'on. Falta decidir si los instrumentos
+        tienen alma (msg 28) y si los n\'umeros elegidos le gustan: brillos, ca\'ida, halo, presi\'on (todos reversibles,
+        \texttt{docs/19}).
+  \item \textbf{Estado de la calidad (2026-12-20T04:38:11Z):} \texttt{ninja check} pasa en debug y release; paquete con v6 rehecho
+        (\texttt{fcb5cb88\ldots}) y probado en un HOME vac\'io; cierre limpio.
+  \item \textbf{Instrumentos para Crystal Castles} (msg 144): \texttt{sinte} HECHO (msg 145, \texttt{docs/28}); falta decidir \texttt{golpe}, \texttt{ruido} y \texttt{espacio} (\texttt{docs/27\_crystal\_castles/instrumentos\_necesarios.tex}); la voz, m\'as adelante.
+  \item \textbf{Escuchar Sad Eyes versi\'on G} (\texttt{laboratorio/transcripcion/reconstruccion/sad-eyes-g-organo-fiel.sin-precision.wav}, \texttt{docs/29}): la A con \'organo corregida (msg 149: B a F descartadas por el autor). Ajustada midiendo, no escuchando. Pendiente tambi\'en: la pregunta abierta sobre recortar la tabla de \texttt{docs/28} (msg 146).
+  \item \textbf{RECORDAR AL AUTOR ANTES DE CERRAR LA SESI\'ON (msg 143):} una noche, mientras duerme, correr el check completo
+        en debug (\texttt{ninja -C build/linux\_debug check}) y TODAS las exportaciones con precisi\'on (las piezas enteras).
+        Las exportaciones con precisi\'on de las pruebas no le interesan ahora.
+  \item \textbf{Check en debug tras la caja continua:} el autor lo detuvo (2026-12-20, en \texttt{nava\_dsd\_test}, que en debug
+        tarda); release pas\'o con el cambio y \texttt{nava\_instrumentos\_test} pas\'o en debug. Repetir \texttt{ninja -C build/linux\_debug check} cuando convenga.
+  \item \textbf{Exportar con precisi\'on las piezas enteras} v4, v5 y v6 (condici\'on 6 de la meta, suspendida por el msg 127): horas. Queda para una noche (msg 127). La orden es
+        \texttt{nava exportar examples/lacrimosa/v5-piano.nava -o salidas/referencia/v5-piano --pcm 24@96000}; si se interrumpe,
+        repetir la misma orden la reanuda.
+  \item \textbf{Revisar} \texttt{docs/26}: la meta lo aprob\'o de antemano, y el autor lo revisa al final.
+  \item \textbf{Siguientes:} el coro (vocales; las palabras piden el ruido continuo, pospuesto) y la guitarra el\'ectrica limpia.
+        Est\'an esbozados, no construidos.
+  \item \textbf{MuScriptor} (msgs 133--135): el modelo est\'a cerrado tras una licencia (CC BY-NC 4.0) que el autor acepta
+        con su propia cuenta en \texttt{huggingface.co/MuScriptor/muscriptor-large}; luego, una sola vez,
+        \texttt{cd laboratorio/transcripcion/entornos/muscriptor \&\& uv run hf auth login} y
+        \texttt{../../procesar.sh muscriptor}. Despu\'es: escuchar o mirar los MIDI de Sad Eyes y decir qu\'e parte le
+        recuerda a la Lacrimosa.
+\end{itemize}
+
+\subsection*{Laboratorio de transcripci\'on (fuera del producto, msgs 132--135)}
+Carpeta \texttt{laboratorio/transcripcion/}, ignorada por git; no es parte de \texttt{nava} ni entra en el paquete.
+Cada programa externo tiene su entorno \texttt{uv} (\texttt{entornos/demucs}, \texttt{muscriptor}, \texttt{dettato},
+\texttt{basic-pitch}; este \'ultimo en Python 3.11 con numpy $<$ 2 y setuptools $<$ 81 porque TensorFlow lo exige).
+\texttt{procesar.sh} convierte lo que haya en \texttt{entrada/} a WAV, separa 6 pistas con Demucs \texttt{htdemucs\_6s}
+(sin bater\'ia para transcribir) y transcribe mezcla y pistas con cada programa a \texttt{salida/<canci\'on>/midi/<programa>/}.
+Hecho con Sad Eyes (2026-12-20): Demucs, dettato y Basic Pitch funcionan en la RTX 3050; MuScriptor espera el acceso.
+Medida (msg 136): \texttt{evaluar.py} compara cada MIDI con el audio de su pista (croma, alturas sobre picos del CQT,
+ataques), contra una base del mismo MIDI corrido un semitono; resultados en \texttt{salida/Sad Eyes/calidad.txt} y escuchas
+comparadas (izquierda original, derecha MIDI con senos) en \texttt{salida/Sad Eyes/escuchar/}. No es exactitud real (no hay
+partitura de referencia); es una aproximaci\'on. El modelo grande de MuScriptor (1.4 mil millones de par\'ametros) cabe quiz\'a en
+la GPU de 4 GB en bfloat16, si no en CPU; espera el mismo acceso.
+Reconstrucci\'on (msg 137): \texttt{tools/transcripcion/midi\_a\_nava.py} (del proyecto, solo biblioteca est\'andar) y
+\texttt{laboratorio/transcripcion/reconstruir.sh "Sad Eyes"} (limpia con \texttt{limpiar.py}, escribe dos \texttt{.nava} y sus
+vistas previas sin precisi\'on en \texttt{reconstruccion/}; parecido arm\'onico con el original 0.88, base equivocada 0.66).
+\texttt{procesar.sh muscriptor} usa el modelo grande; al tenerlo, \texttt{reconstruir.sh} lo toma solo.
+Arreglo (msg 138): \texttt{analizar.py} mide tempo (135 bpm exactos, semicorchea = 1/9 s, comp\'as 1 en 1.5 s), tonalidad
+(Eb menor; puente en F\# menor, compases 74--89) y acordes por medio comp\'as; \texttt{mozart\_digital.py} escribe un arreglo
+nuevo en rejilla racional exacta (\texttt{unidad 1/18}): \texttt{reconstruccion/sad-eyes-c-mozart-digital.sin-precision.wav}.
+La melod\'ia cuantizada coincide con la voz real igual que sin cuantizar (0.76 contra 0.77; base 0.28).
+Versi\'on final (msg 143): \texttt{crystal\_digital.py} escribe \texttt{reconstruccion/sad-eyes-d-crystal-digital}: el papel de
+Ethan Kath y Alice Glass (bombo, caja, hi-hats, bombeo, pad oscuro desafinado, lead 8 bits, voz con ecos), todo continuo.
+Msg 144: el \'organo no encajaba. \texttt{docs/27\_crystal\_castles/}: el grupo, sus discos y \emph{Sad Eyes} con fuentes, y la
+propuesta de instrumentos (\texttt{sinte}, \texttt{golpe}, \texttt{ruido}, \texttt{espacio}, \texttt{voz}), pendiente del autor.
+\texttt{crystal\_sintes.py} escribe la versi\'on E (\texttt{reconstruccion/sad-eyes-e-crystal-sintes}) sin \'organo en el sonido.
+Msg 145: el sinte digital (\texttt{instrumentos/sinte/}, \texttt{docs/28}); \texttt{crystal\_sinte.py} escribe la versi\'on F
+(\texttt{reconstruccion/sad-eyes-f-sinte}), todos los sintes con \texttt{sinte}; \texttt{medir\_mezcla.py} mide bandas y armon\'ia contra el original.
+Msg 149: el autor descarta B a F y se queda con la A. \texttt{organo\_fiel.py} escribe la versi\'on G (\texttt{reconstruccion/sad-eyes-g-organo-fiel}, \texttt{docs/29}): el tono raro de la A era la tapada:16 del bajo (quinta $1.5f$ fuerte); bajo y sintes con principal medido, bater\'ia de la pista real, sin voz.
+
+\end{document}

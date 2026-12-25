@@ -1,0 +1,103 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fvextra}
+\geometry{margin=2.2cm}
+\title{Discusión abierta: ¿cómo distribuir un máster de calidad infinita?\\\large Tema para llevar a otra sesión (Opus)}
+\date{2026-12-16}
+\begin{document}\maketitle
+
+\section*{Por qué existe este documento}
+El autor (mensaje 53) quiere discutir este tema con otro modelo (Opus) y lo considera un posible \textbf{descubrimiento para la música}. Se guarda aquí el
+tema, la pregunta, las explicaciones dadas hasta ahora y lo que está \emph{medido} frente a lo \emph{teórico}, para retomarlo sin perder nada.
+Los mensajes literales del autor están en \texttt{docs/02}, mensajes 50, 51, 52 y 53.
+
+\section*{La pregunta central}
+Tenemos un máster que es una \emph{función continua} (el \texttt{.nava}): calidad infinita, sin tasa de muestreo ni profundidad de bits. Toda exportación
+(PCM, DXD, DSD) es una muestra finita de esa función. \textbf{¿Existe, o se puede crear, un formato de distribución digital «puro» (sin pasar por PCM ni por la
+modulación 1 bit clásica) que conserve lo mejor posible esa calidad?} El autor pensó que DSD era la solución y no tiene claro si lo es.
+
+\section*{Lo que el autor ha planteado (resumen; texto literal en docs/02)}
+\begin{itemize}
+  \item En exportación no hay tiempo real: se puede usar toda la holgura y el tiempo que haga falta para la calidad máxima (mensaje 50). Los «anillos» de latencia solo importan en la escucha previa.
+  \item Si tenemos la fórmula y podemos tabularla con precisión, ¿por qué DSD tendría errores? ¿Por qué no un DSD perfecto? (mensaje 50)
+  \item Idea: que la fórmula entregue directamente un número «en base 2» que entienda el DSD, sin modulador (mensaje 51). Intuición: DSD es más natural que PCM para una señal continua («unos que suben la onda»), y no debería necesitar suavizador.
+  \item Objeción: usar números de coma flotante para modular sería, de forma indirecta, una conversión de DXD a DSD (mensaje 52). Pide entender \emph{por qué} el ruido de cuantización se empuja a frecuencias altas, y qué formato puro de distribución se podría crear (mensaje 52).
+\end{itemize}
+
+\section*{Explicaciones dadas (para que la otra sesión parta de lo mismo)}
+\begin{enumerate}
+  \item \textbf{PCM} guarda la \emph{altura} de la onda en cada instante (ejes: tasa de muestreo $\times$ profundidad de bits). El filtro de reconstrucción no inventa: con una señal limitada en banda, las muestras determinan una única curva (teorema del muestreo). Su error es solo de redondeo.
+  \item \textbf{DSD} guarda \emph{un bit} por instante, a $2.8224$~MHz (DSD64), $5.6448$ (DSD128), $11.2896$ (DSD256)\ldots; el valor es la \emph{densidad de unos}: fracción de unos $=(1+v)/2$ (por ejemplo $v=0.75\Rightarrow 87.5$\,\%). Cambia resolución de altura por resolución de tiempo. También necesita un filtro paso-bajo que promedie los bits. (Una recta que «sube, sube» es la modulación delta, antigua; en DSD lo que importa es la densidad.)
+  \item \textbf{Por qué hay error}: un bit solo vale $\pm1$; el valor $0.3$ no cabe. La traducción directa de una fórmula a densidad de unos \emph{es} un modulador (en su forma más simple: acumular la fórmula y emitir 1 cuando lo acumulado supera lo ya emitido). No hay «número en base 2» que valga: el valor tiene que repartirse en el tiempo.
+  \item \textbf{Por qué el ruido se empuja a frecuencias altas}: la «cuenta de deudas» (acumulador) mantiene acotada la suma de errores ($\pm1$), así que el error medio en un tramo de $N$ bits es $\le 1/N$: las variaciones lentas (audio) quedan casi sin error y las rápidas (ultrasonido) no. Equivale a que el error pase por una diferencia entre muestras vecinas, de ganancia $2\sin(\pi f/f_s)$. Ejemplo hecho a mano, valor constante $0.3$: bits \texttt{1011011011010110}, 10 unos de 16 (62.5\,\%; objetivo 65\,\%).
+  \item \textbf{No se elimina, se traslada} (cama de agua): con salida de 1 bit el error no puede ser cero; se elige \emph{dónde vive}. Con más bits por segundo hay más espacio arriba donde esconderlo. Un orden más alto del modulador suprime más en 20~kHz y amplifica más en el extremo, y limita el nivel estable (el techo de $\approx70$\,\%, $-3$~dB).
+  \item \textbf{Ganancias teóricas del modulador} (fórmula $(2\sin(\pi f/f_s))^{N}$ con $f_s=2.8224$~MHz; \textbf{teóricas, no medidas en este proyecto}): a 20~kHz $-27$, $-54$, $-135$~dB para órdenes 1, 2 y 5; en el extremo $+6$, $+12$, $+30$~dB.
+  \item \textbf{«¿Conversión indirecta de DXD a DSD?»} La regla del proyecto prohíbe pasar por un PCM/DXD \emph{de menor calidad} y derivar el DSD de él. Calcular el modulador con números (coma flotante o doble-doble) evaluando la fórmula al ritmo del DSD no es esa conversión: no hay representación intermedia degradada.
+\end{enumerate}
+
+\section*{Alternativas de distribución consideradas (a discutir)}
+\begin{enumerate}
+  \item \textbf{El propio \texttt{.nava} más un reproductor que lo renderiza} al máximo del dispositivo (como un SVG frente a un PNG). Lo más cercano a «infinito»; solo sirve para música hecha con fórmulas y exige síntesis idéntica en cada reproductor.
+  \item \textbf{PCM de coma flotante a alta tasa} (p. ej. 384~kHz, 32 o 64 bits): simple y con error muy por debajo del ruido físico.
+  \item \textbf{DSD nativo de orden alto} (DSD256/512) con un modulador propio con anticipación (\emph{look-ahead}) sobre la función exacta: aprovecha que en exportación no hay prisa.
+  \item \textbf{Varios bits a tasa alta} (p. ej. 4 u 8 bits a 2.8~MHz): intermedio más estable y con menos ruido ultrasónico. Creo que existe como «DSD-Wide»; \textbf{no verificado}.
+  \item Idea abierta del autor: ¿algo que no exista todavía? Por teoría de la información, para un número fijo de bits ya se reparte bien el error; lo que podría ser nuevo no es «más calidad por bit» sino \emph{otra forma de codificar} (por ejemplo, la propia fórmula como formato, o un modulador sobre la función exacta). Es una pregunta abierta, no una afirmación.
+\end{enumerate}
+Contexto físico honesto: toda entrega es finita; la cadena real (conversor, amplificador, bocina, sala) tiene un ruido de unos $-110$ a $-120$~dB y las bocinas distorsionan del orden del 1\,\%; pasado cierto punto el límite es la física, no el formato.
+
+\section*{Qué falta medir (nada de esto está medido todavía)}
+\begin{itemize}
+  \item Un modulador propio (órdenes 1 a 5 y con anticipación): ruido en banda, ruido ultrasónico y nivel máximo estable, comparado con la teoría de arriba. Propuesto: empezar en Python estándar (sin librerías) y luego llevarlo a vk\_compute.
+  \item Cuánto sube el techo del 70\,\% con anticipación (afirmación de la literatura, sin medir aquí).
+  \item Si un formato de varios bits o «la fórmula como formato» mejora algo frente a DSD y PCM flotante a igual número de bits por segundo.
+\end{itemize}
+
+\section*{Texto para pegar al empezar la sesión con Opus}
+\begin{Verbatim}[breaklines=true,breaksymbol=,breakanywhere=true]
+Contexto: proyecto musicAudioCreator (C++ puro, sin librerias externas, Linux). Hay que leer
+primero CLAUDE.md y docs/15_discusion_formato_distribucion.tex, y los mensajes 50 a 53 de
+docs/02_mensajes_del_autor.tex. El master es una funcion continua (.nava); PCM, DXD y DSD son solo
+exportaciones. Regla: DSD nativo, nunca derivado de un PCM de menor calidad. Hay que responder en
+espanol. Tema: el autor quiere explorar si existe o se puede crear un formato de distribucion digital
+puro para un master de calidad infinita (por que el modulador de 1 bit empuja el error a frecuencias
+altas, que techo de nivel tiene, y si hay una alternativa mejor que DSD/PCM flotante). Pendiente
+medir: modulador propio (ruido en banda, ruido ultrasonico, nivel maximo estable).
+\end{Verbatim}
+
+\section*{Respuesta de Opus (mensaje 54, aprox.\ 2026-12-16T22:51:50Z)}
+Resumen de la respuesta dada en el chat. \textbf{Todo es razonamiento teórico; nada está medido en este proyecto.}
+\begin{enumerate}
+  \item \textbf{Dos sentidos de «perfecto».} \emph{Perfecto matemático} (la salida es exactamente la función) es imposible en \emph{cualquier}
+    formato finito, PCM de 64 bits incluido: un segundo de DSD64 tiene $2^{2\,822\,400}$ secuencias posibles, y las curvas posibles son infinitas no
+    numerables. No es un defecto del DSD ni de la fórmula; es contar. \emph{Perfecto físico} (el error queda bajo el ruido térmico de las propias
+    resistencias del conversor, imposible de oír o de medir) sí es posible en principio, y la fórmula más el tiempo ilimitado de la exportación es
+    justo lo que ayuda a lograrlo.
+  \item \textbf{Por qué un bit solo no puede valer $0.3$}: el error de \emph{cada} bit es enorme (0.7 o 1.3, mayor que la señal). Ese error total no
+    se puede reducir; solo se puede decidir en qué frecuencias vive. El modulador es esa decisión.
+  \item \textbf{La deuda.} El modulador lleva la cuenta «lo que debí emitir menos lo que emití» y la mantiene acotada. Entonces el promedio de $N$ bits
+    se equivoca a lo sumo en $\sim 1/N$: promedios largos (graves, audio) casi exactos, promedios cortos (ultrasonido) muy errados. Orden 2 mantiene
+    acotada también la suma de las deudas: $\sim 1/N^2$; orden $k$: $\sim 1/N^k$. Por eso el ruido sube con la frecuencia. Más orden pide más
+    «crédito» y el lazo se vuelve inestable cerca del 100\,\%: de ahí el techo.
+  \item \textbf{El dato clave para la pregunta de la «pieza de metal»}: casi todo conversor moderno ya es un modulador por dentro; al reproducir PCM,
+    el chip sobremuestrea y modula en tiempo real, con recursos fijos. Con DSD nativo hecho desde el \texttt{.nava}, la modulación la hace nuestro
+    programa, fuera de línea, sobre la función exacta y sin prisa. Advertencia: muchos chips vuelven a modular el DSD por dentro y anulan esa
+    ventaja; hay que verificarlo modelo por modelo (no verificado aquí).
+  \item \textbf{No es DXD a DSD}: convertir DXD es partir de muestras ya guardadas a 352.8~kHz y 24 bits e \emph{inventar} los valores intermedios.
+    Evaluar la fórmula en cada instante del DSD no adivina nada; los números flotantes solo existen un instante en los registros y su error
+    ($\sim10^{-16}$) está muy por debajo del del modulador.
+  \item \textbf{Propuesta nueva: modulador de integral exacta.} Evaluar la fórmula en un punto por bit es muestrear, y muestrear repliega lo que está
+    sobre la mitad de la tasa (una sierra tiene armónicos infinitos). Como el primer integrador del modulador \emph{suma} la señal, con la fórmula se
+    puede usar la \emph{integral exacta} de la función en cada intervalo de bit (cálculo analítico), igual que hace en lo analógico un conversor
+    sigma-delta de tiempo continuo. Sería como grabar un sintetizador analógico perfecto, sin ruido térmico, con el mejor conversor posible. No sé si
+    alguien lo hizo ya para síntesis por fórmula: \textbf{no verificado}, no se afirma novedad.
+  \item \textbf{Respuesta a «¿qué formato puro?»}: (a) el único realmente infinito es la propia partitura-fórmula (\texttt{.nava}) con un reproductor
+    determinista que la renderiza a lo máximo de cada dispositivo; (b) para quien solo tiene un conversor común, DSD256/512 nativo de modulador de
+    integral exacta, de orden alto y con anticipación, con el objetivo medible de dejar el error en banda bajo el ruido térmico; (c) la «pieza de
+    metal» ideal sería un conversor que reciba el \texttt{.nava} y module él mismo, sin chip que remodule.
+  \item \textbf{Pendiente}: medir (Python estándar primero) órdenes 1 a 5, muestreo puntual frente a integral exacta, ruido en banda, ruido
+    ultrasónico y nivel máximo estable. Propuesto al autor; no iniciado.
+\end{enumerate}
+
+\end{document}

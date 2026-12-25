@@ -1,0 +1,351 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fancyvrb,amsmath,amssymb}
+\geometry{margin=2.2cm}
+\title{Resultados MEDIDOS del plan del modulador\\\large Etapas E1 a E4 de \texttt{docs/16}}
+\author{Ejecutado por Sonnet 5.5; autor del proyecto: Nerio}
+\date{2026-12-16 (mensaje 58)}
+\begin{document}\maketitle
+
+\section*{0. Qué es este documento}
+El mensaje 58 pidió implementar los apuntes de Opus (\texttt{docs/16}). Se hicieron las etapas \textbf{E1 a E4}, que son herramientas de
+investigación en Python estándar (\texttt{tools/modulador/}), sin tocar el núcleo C++. \textbf{No se hicieron R ni E5}: el propio plan exige el visto
+bueno del autor (R: antes de programar se le presenta el diseño concreto; E5: tras ver estas mediciones). Todas las cifras de este documento son
+\textbf{medidas} salvo donde se diga \emph{teórica}. Los textos crudos están en \texttt{tools/modulador/resultados/}.
+
+\begin{longtable}{@{}p{3.4cm}p{12cm}@{}}
+\textbf{Archivo} & \textbf{Qué hace}\\\hline
+\texttt{medir.py} & E1. FFT propia, ventana Hann$^4$, ruido por bandas, tonos, espurios; trae su validación (se corre sola).\\
+\texttt{modular.py} & E2. Lazo de realimentación del error (\texttt{docs/16} 4.2), forma directa y forma en cascada de secciones; subcomandos
+\texttt{calibrar}, \texttt{e2}, \texttt{nivel}, \texttt{espurios}.\\
+\texttt{integral.py} & E3. Entrada por integral exacta de orden $k$ (clase A en forma cerrada, clase B con cuadratura adaptativa); subcomando \texttt{e3}.\\
+\texttt{busqueda.py} & E4. Búsqueda en haz con $M$ caminos y retardo $D$; subcomandos \texttt{prueba} y \texttt{e4}.\\
+\texttt{teoria\_ntf.py} & E0. Se separó \texttt{disenar\_corte()} de \texttt{disenar()} (mismo resultado) para reutilizar el diseño.\\
+\end{longtable}
+Todo se ejecuta con \texttt{python3 -I tools/modulador/<archivo>.py ...}. Los bits son siempre $\pm1$ y la entrada del modulador es la función evaluada, nunca
+un PCM guardado (mensaje 37).
+
+\section{E1: banco de medición (validado)}
+Criterios de \texttt{docs/16} y resultado (\texttt{python3 -I tools/modulador/medir.py}):
+\begin{itemize}
+  \item Seno puro de amplitud conocida, coherente y no coherente: error $0{,}00000$~dB (criterio $<0{,}01$). \textbf{Aprobado.}
+  \item Ruido blanco de varianza conocida (generador congruencial propio), bandas 0--20k, 20--100k y 100k--Nyquist: errores $+0{,}05$, $-0{,}05$ y
+        $-0{,}01$~dB (criterio $<0{,}5$). \textbf{Aprobado.}
+  \item Suelo numérico de la FFT con la ventana: $-308{,}8$~dB (criterio $<-250$). \textbf{Aprobado.}
+\end{itemize}
+Incidente honesto: la primera corrida dio $-238{,}7$~dB y falló. No era la FFT ni la ventana sino el generador del seno de prueba (argumentos de miles de
+radianes pierden precisión); se reduce la fase con enteros y el suelo real quedó en $-308{,}8$~dB.
+
+\section{E2: modulador de referencia, entrada por punto}
+Seno de 1~kHz, amplitud 0,5, $\geq2^{20}$ bits, $|s_n|>60$ se declara inestable (calibrado: en régimen $|s|\approx1{,}1$--$1{,}25$; al volverse
+inestable salta a $10^6$). Tablas completas: \texttt{resultados/e2\_ruido.txt}, \texttt{e2\_nivel.txt}, \texttt{e2\_espurios.txt}.
+
+\subsection*{2.1 Ruido en banda frente a la teoría (dB re seno unidad)}
+\begin{longtable}{@{}llrrrrr@{}}
+\textbf{Caso} & & \textbf{0--20k} & \textbf{20--50k} & \textbf{50--100k} & \textbf{Limpio hasta (medido)} & \textbf{(teórico)}\\\hline
+DSD64 orden 7 ceros 20k & medido & $-147{,}8$ & $-63{,}4$ & $-24{,}7$ & 20,7~kHz & 20,0\\
+ & teórico & $-142{,}3$ & $-56{,}8$ & $-17{,}8$ & & \\
+DSD128 orden 7 ceros 20k & medido & $-192{,}3$ & $-108{,}6$ & $-61{,}2$ & 32,4~kHz & 30\\
+DSD128 orden 9 ceros 50k & medido & $-145{,}5$ & $-143{,}6$ & $-56{,}8$ & 51,7~kHz & 50\\
+DSD256 orden 7 ceros 100k & medido & $-142{,}9$ & $-142{,}2$ & $-136{,}2$ & 99,9~kHz & 87\\
+DSD256 orden 9 ceros 100k & medido & $-148{,}6$ & $-147{,}2$ & $-144{,}2$ & 104,0~kHz & 101\\
+DSD512 orden 7 ceros 100k & medido & $-187{,}5$ & $-187{,}4$ & $-181{,}2$ & 146,1~kHz & 136\\
+\end{longtable}
+Lectura: el modelo teórico queda conservador \textbf{solo en orden 7} (5 a 7~dB en DSD64); en orden 9 no (DSD128 orden 9 ceros 50k: $-145{,}5$ medido frente a $-147$ teórico, 1,5~dB peor) y la banda limpia medida
+coincide con la teórica dentro de $\sim$10--15\,\%. Se mantiene lo ya dicho en \texttt{docs/16}: DSD512 es la primera tasa claramente limpia hasta 100~kHz con
+margen (146~kHz medidos, orden 7); DSD256 queda justo (100--104~kHz). Sigue siendo \emph{información} para el aviso de exportación, no tasa de referencia (mensaje 57).
+
+\subsection*{2.2 Por qué difiere de la teoría (diferencia $>3$~dB: se explica, no se esconde)}
+Medido en DSD64 orden 7 (script de diagnóstico, no guardado): la varianza real del error de 1 bit es $0{,}409$ (el modelo supone $1/3$, $+0{,}9$~dB), pero
+\textbf{el error no es blanco}: su densidad en 0--20k, sin el tono, es $0{,}080$ (6~dB bajo $1/3$) y contiene además un tono de 1~kHz a $-15{,}3$~dB que $H$
+anula. Con el $H$ realmente implementado, $|H|^2$ por el espectro medido del error predice $-148{,}4$~dB y se mide $-147{,}8$~dB (diferencia 0,6~dB):
+\textbf{el lazo implementa lo diseñado}; lo aproximado es la hipótesis de error blanco del modelo lineal.
+
+\subsection*{2.3 Estabilidad: la regla $\max|H|=1{,}5$ NO es una garantía}
+Con amplitud 0,5 y $\geq2^{20}$ bits, se volvieron inestables (a veces tarde, p.\,ej.\ DSD256 orden 7 ceros 20k en el bit 1\,650\,765): DSD64 orden 9 ceros en continua;
+DSD128 orden 7 continua, orden 9 continua y ceros 20k; DSD256 orden 7 ceros 20k y 50k, orden 9 continua, 20k y 50k; DSD512 orden 7 continua, 20k y 50k, y
+orden 9 en todas. Diagnóstico pedido por \texttt{docs/16} (forma directa frente a cascada de secciones de segundo orden): ambas formas \textbf{divergen
+bit a bit en unos cientos de pasos} (un lazo de 1 bit es caótico) y los instantes de inestabilidad cambian en ambos sentidos (de 7 casos, la cascada aguantó más en 4, menos en 2 y hubo 1 empate: ninguna de las dos formas se estabiliza).
+Conclusión (a DSD64--DSD512): la inestabilidad es una propiedad \textbf{del diseño}, no de la precisión de la forma directa. \textbf{Matiz posterior (sección 6.3):} a partir de DSD1024 orden 7 la forma directa sí pierde unos 20~dB de precisión y la cascada pasa a ser necesaria.
+
+\subsection*{2.4 Nivel máximo estable (barrido 0,30 a 0,95; $2^{20}$ bits)}
+\begin{longtable}{@{}lrrr@{}}
+\textbf{Tasa} & \textbf{orden 5} & \textbf{orden 7} & \textbf{orden 9}\\\hline
+DSD64 & 0,55 & 0,50 & 0,50\\
+DSD128 & 0,55 & 0,50 & 0,45\\
+DSD256 & 0,55 & 0,50 & 0,50\\
+DSD512 & 0,55 & 0,50 & 0,45\\
+\end{longtable}
+Amplitud (1 = 100\,\%) del último nivel estable del barrido; la SNR crece con la amplitud y no cae 3~dB antes de la inestabilidad (la inestabilidad llega
+antes). \textbf{El techo medido es $\approx$50\,\% y casi no depende de la tasa}: responde a la duda del autor (mensaje 48, el ``70\,\%''): con este lazo de un bit
+y esta NTF el nivel que aguantó la prueba corta estuvo entre 45 y 55\,\%, menos que 70\,\% (valor provisional, ver la corrección siguiente). \textbf{CORRECCIÓN tras la revisión de Opus (mensaje 58):} esto NO es un techo. Es el último nivel que aguantó $2^{20}$ bits (0,37~s en DSD64). El revisor repitió DSD64 orden 7 a 0,50 con $2^{24}$ bits: cayó en el bit 4\,960\,039 (y con otros dos tonos en los bits 5\,267\,371 y 15\,346\,764; con otros dos aguantó); el orden 5 a 0,55 cayó en el bit 6\,943\,702; a 0,45 aguantó $2^{24}$ bits con 5 tonos. Lectura honesta: ``estable durante $\sim$0,4~s con este tono hasta 0,50; hasta 0,45 en $\sim$6~s con 5 tonos''. El techo real para orden 7 es probablemente $\leq$45\,\%, y depende de la heurística $\max|H|=1{,}5$. Pendiente: rehacer el barrido con $\geq2^{24}$ bits y varios tonos.
+
+\subsection*{2.5 Tonos espurios (0--20~kHz, entrada continua 0 y 0,001 a 0,1)}
+Los picos más altos sobre la mediana local van de $+1$ a $+20$~dB (casi siempre $<+13$~dB; los mayores, en orden 5), con niveles absolutos de $-128$ a $-213$~dB re seno unidad. El peor
+medido: DSD256 orden 5, entrada 0,001: $+20$~dB sobre la mediana a 11,28~kHz, nivel $-128{,}4$~dB (cerca del ruido térmico de referencia, $-131$~dB); los órdenes
+mayores lo bajan ($-149{,}8$~dB en orden 7, $-162$~dB en orden 9). Se omiten los primeros bines (17 con el radio de exclusión usado, $\sim$1,5~kHz en DSD64: la propia señal continua y la fuga de la ventana);
+tonos de reposo por debajo de eso no se evalúan (el revisor señala que la fundamental para continua 0,001 en DSD64 cae ahí). DSD512 no se midió. El $-128{,}4$~dB es un tono concentrado y se comparó con el ruido térmico \emph{integrado} en 20~kHz; frente a la densidad térmica por Hz está $\sim$45~dB por encima. Una herramienta defectuosa en la primera corrida (DC contado como espurio, efecto de borde en
+la mediana) se corrigió antes de dar cifras.
+
+\section{E3: entrada por integral exacta (DSD64, orden 7)}
+Seno de 1~kHz (0,3) más interferente (0,3) en $f_s-10$~kHz, que muestreando se repliega a $\sim$10~kHz. Nivel del alias, dB re el interferente
+(\texttt{resultados/e3\_integral.txt}):
+\begin{longtable}{@{}lrrrr@{}}
+\textbf{$k$} & \textbf{alias en $u_n$} & \textbf{esperado $\mathrm{sinc}^k$} & \textbf{alias en los bits} & \textbf{suelo local}\\\hline
+0 (punto) & $0{,}00$ & $0$ & inestable$^{*}$ & -- \\
+1 & $-49{,}06$ & $-49{,}06$ & $-49{,}06$ & $-146{,}6$\\
+2 & $-98{,}13$ & $-98{,}13$ & $-98{,}13$ & $-146{,}5$\\
+3 & $-147{,}19$ & $-147{,}19$ & $-145{,}05$ & $-146{,}7$\\
+\end{longtable}
+$^{*}$ el punto deja pasar el interferente entero (alias de amplitud 0,3 en banda) y la suma de amplitudes (0,6) supera el techo estable de 2.4.
+Con $k=3$ el alias ($-147$~dB) ya está en el suelo del modulador. La pérdida del tono de 1~kHz es de $\sim2\cdot10^{-6}$~dB por cada $k$, compensable porque
+se conoce la frecuencia. \textbf{Clase B} (\texttt{tanh}$(4\cdot$sierra$)$, sierra de 5254~Hz, partiendo la cuadratura en los saltos): la cuadratura
+coincide con la forma cerrada del promedio con error máximo $3{,}7\cdot10^{-14}$ (tolerancia declarada $10^{-13}$) y la potencia en 0--20~kHz fuera de los armónicos
+(replegado de los armónicos sobre $f_s/2$) pasa de $-49{,}0$~dB (punto) a $-102{,}2$, $-147{,}3$ y $-190{,}6$~dB con $k=1,2,3$.
+Es decir: confirma lo teórico de \texttt{docs/16} (43~dB $\to$ aquí 49~dB por $k$ con 10~kHz de separación) y justifica que la exportación use el núcleo de integral.
+
+\section{E4: búsqueda hacia adelante (DSD64, orden 7, ceros 20k)}
+\textbf{Prueba obligatoria aprobada}: con $M=1$ los bits son idénticos a E2, bit a bit, con $D=1,32,128$ y órdenes 5, 7 y 9 (32\,768 bits cada uno). Para
+que valga se cambió una cosa respecto del texto de \texttt{docs/16}: el costo $\sum w_i^2$ se acumula \emph{con retraso} (los dos hijos de un camino empatan
+y el desempate favorece a $\mathrm{signo}(w)$); sin eso $M=1$ no podría reproducir el lazo simple.
+\begin{longtable}{@{}lrrrr@{}}
+\textbf{Configuración} & \textbf{Techo estable} & \textbf{Ruido 0--20k a 0,50} & \textbf{SNR a 0,50} & \textbf{Tiempo}\\\hline
+lazo simple (E2) & 0,50 & $-147{,}8$ & 141,8 & $\times1$\\
+$M=1$, $D=32$ & 0,50 & $-147{,}8$ & 141,8 & $\times2{,}5$\\
+$M=8$, $D=32$ & 0,55 & $-145{,}1$ & 139,1 & $\times36$\\
+$M=8$, $D=128$ & 0,60 & $-145{,}6$ & 139,5 & $\times44$\\
+$M=32$, $D=32$ & 0,65 & $-145{,}3$ & 139,3 & $\times134$\\
+$M=32$, $D=128$ & 0,70 & $-145{,}8$ & 139,8 & $\times161$\\
+\end{longtable}
+(Barrido de 0,50 a 0,85 en pasos de 0,05, $2^{20}$ bits; \texttt{resultados/e4\_busqueda.txt}.) \textbf{En la prueba corta la búsqueda sube el nivel que aguanta (de 0,50 a 0,70; resultado PROVISIONAL: el revisor vio que a $2^{22}$ bits aguantó, pero $\max|s|$ llegó a 7 (M=8) y 15 (M=32) frente a $\sim$1,3 del lazo simple, es decir, los caminos rozan el umbral)}, sin
+mejorar el ruido: en el mismo nivel 0,50 queda unos 2~dB peor, porque el costo $\sum w^2$ busca estabilidad y no mínimo ruido en banda. \textbf{CORRECCIÓN del tiempo:} la columna de tiempo está inflada, porque el lazo simple muere a $\sim$500 bits en 6 de 8 amplitudes y su tiempo de referencia es diminuto. Medido por el revisor en corridas completas de 32\,768 bits estables: $\times17$ ($M=8$, $D=32$) y $\times66$ ($M=32$, $D=128$); reescalando los datos con los instantes de inestabilidad salen $\approx\times14$ y $\approx\times33$. En Python puro cuesta
+hasta $\sim160\times$; la parte paralelizable (los $M$ caminos) es la que \texttt{docs/16} reserva para E6. Un costo que mida el ruido en banda en lugar de $w^2$ queda
+sin probar.
+
+\section{Mejoras tras la revisión (mismo mensaje 58, segunda parte)}
+Todo lo de esta sección es \textbf{medido}, DSD64 salvo donde se diga, ceros optimizados a 20~kHz, y está en \texttt{tools/modulador/resultados/}.
+
+\subsection*{6.1 Estabilidad en corridas largas (\texttt{estabilidad.py}, $2^{24}$ bits $=5{,}9$~s de audio)}
+Seis señales por caso: tonos de 258~Hz, 1,12~kHz, 5,25~kHz y 14,9~kHz, dos tonos (1,12 y 14,9~kHz) y continua. Se define la estabilidad como \emph{sin caer en
+5,9~s con estas seis señales}; no es una garantía indefinida. Mayor amplitud (1 = 100\,\%) en que no cayó ninguna de las seis:
+\begin{longtable}{@{}lrrr@{}}
+\textbf{$\max|H|$ del diseño} & \textbf{orden 5} & \textbf{orden 7} & \textbf{orden 9}\\\hline
+1,50 (el del plan) & $\geq$0,50 & 0,45 & 0,40\\
+1,45 & 0,55 & 0,55 & 0,50\\
+1,40 & $\geq$0,65 & 0,60 & 0,60\\
+1,30 & 0,75 & 0,70 & 0,70\\
+1,20 & 0,80 & 0,80 & 0,80\\
+1,10 & 0,90 & 0,90 & $\geq$0,95\\
+\end{longtable}
+Sobre el \textbf{1,5 del plan}: orden 7 a 0,50 cayeron 3 de 6 (bits 759\,710, 4\,960\,039, 8\,861\,262); orden 9 ya cae a 0,45 con continua y a 0,50 cayeron 4 de 6. Esto
+confirma la crítica del revisor: el 0,50 del barrido corto no era estable. Valores $\geq$ significan que la tabla no probó más arriba (orden 5 con 1,5 solo se probó hasta 0,50; con 1,4 hasta 0,65).
+Archivos: \texttt{estabilidad\_larga.txt}, \texttt{\_2}, \texttt{\_3}, \texttt{\_4} (en \texttt{\_4} las etiquetas $1{,}45/1{,}40$ se corrigieron a mano porque el formato redondeaba).
+
+\subsection*{6.2 Lo que cuesta bajar $\max|H|$ (\texttt{costo\_h.txt}, amplitud 0,3)}
+Ruido integrado 0--20~kHz, dB re seno unidad (más negativo = mejor), orden 7:
+\begin{longtable}{@{}lrrrrrr@{}}
+\textbf{Tasa} & \textbf{1,5} & \textbf{1,45} & \textbf{1,4} & \textbf{1,3} & \textbf{1,2} & \textbf{1,1}\\\hline
+DSD64 (ceros 20k) & $-148{,}4$ & $-144{,}0$ & $-138{,}8$ & $-125{,}0$ & $-105{,}1$ & $-73{,}9$\\
+DSD128 (ceros 20k) & $-192{,}8$ & $-188{,}7$ & $-183{,}2$ & $-168{,}9$ & $-148{,}0$ & $-114{,}9$\\
+DSD256 (ceros 100k) & $-142{,}9$ & $-138{,}6$ & $-133{,}6$ & $-119{,}2$ & $-97{,}3$ & $-63{,}0$\\
+\end{longtable}
+Es un \textbf{intercambio fuerte}: unos 5~dB de ruido en banda por cada 0,05 de $\max|H|$ cerca de 1,4, y mucho más por debajo de 1,3. Ejemplo DSD64 orden 7: con 1,5 el lazo
+aguanta 0,45 con $-148$~dB; con 1,4 aguanta 0,60 (+2,5~dB de nivel) con $-139$~dB (el ruido térmico de referencia integrado es $-131$~dB); con 1,3 aguanta 0,70 pero queda en
+$-125$~dB, por encima de la física. Tablas de órdenes 5 y 9 en \texttt{costo\_h.txt}. \textbf{No hay un valor ``mejor'': es una decisión del autor} (calidad en banda contra margen de nivel);
+con 1,4 como punto medio razonable a probar con la escucha.
+
+\subsection*{6.3 ¿El lazo realiza el $H$ diseñado en DSD512 y DSD1024? (\texttt{verificar\_h.py})}
+Se compara el ruido medido $n=y-u$ con $|H|^2P_e$ bin a bin (DSD512/1024, orden 5 y 7, ceros 100k, $\max|H|=1{,}3$, amplitud 0,3), con $H$ en polinomios y con $H$ como producto de secciones:
+\begin{itemize}
+  \item DSD512 (órdenes 5 y 7) y DSD1024 orden 5: ambas formas realizan el diseño con diferencia $\leq0{,}05$~dB.
+  \item \textbf{DSD1024 orden 7}: la cascada realiza el diseño exacto (0,00~dB frente al $H$ en secciones, $-207{,}3$~dB en 0--20k); la forma directa da $-187{,}5$~dB, es decir
+        \textbf{pierde unos 20~dB} (los polinomios expandidos pierden precisión con polos pegados a $z=1$; la predicción con $H$ en polinomios, que describe lo que la forma directa
+        realmente hace, da $-187{,}0$~dB). \textbf{Corrige mi frase anterior ``la cascada no hace falta'': hace falta desde DSD1024 con orden 7} y conviene usarla siempre.
+\end{itemize}
+
+\subsection*{6.4 Tonos de reposo con resolución fina (\texttt{espurios\_bajos.txt}; bines de $\sim$10~Hz, desde $\sim$0,2~kHz, $\max|H|=1{,}3$)}
+Con continua pequeña aparecen tonos \textbf{claros}: DSD64 orden 5, continua 0,001: tono a 2821~Hz, $+35$~dB sobre la mediana, nivel $-109{,}1$~dB (orden 7: $-124{,}9$~dB); continua $10^{-4}$:
+$\sim$280~Hz a $-128$~dB (orden 5) y $-142{,}5$~dB (orden 7); DSD128 orden 5 continua 0,001: $-136{,}2$~dB, orden 7: $-168{,}8$~dB. Con continua $10^{-5}$ y con entrada nula los picos
+bajan a $\leq+6{,}7$~dB sobre la mediana (y a $-145$~dB o menos). Están por encima del ruido térmico de referencia ($-131$~dB integrado) en DSD64. La medición anterior (bines de 86~Hz) subestimaba el
+problema. Mitigaciones (dither, variación de la entrada) \textbf{no probadas} y chocarían con ``no eliminar información'': serían una opción declarada, decisión del autor.
+
+\subsection*{6.5 E3 sin circularidad (\texttt{e3\_integral.txt})}
+La cuadratura del núcleo B-spline para $k=1,2,3$ se compara con $A\,\mathrm{sinc}^k\sin(\cdot)$ \emph{sin usar el factor sinc dentro de la cuadratura}: error máximo $5{,}6\cdot10^{-16}$ (dos frecuencias).
+Con amplitudes 0,2+0,2 el punto ($k=0$) ya cabe en el lazo y deja pasar el interferente entero ($0{,}00$~dB de alias frente a $-49{,}06$, $-98{,}13$ y $-143{,}4$~dB con $k=1,2,3$; el último queda en el suelo del modulador, $-143$~dB).
+La cuadratura nunca llegó a la profundidad máxima sin cumplir la tolerancia (0 veces).
+
+\subsection*{6.6 E4 en corridas más largas (\texttt{e4\_largo.txt}; $\max|H|=1{,}5$, $D=128$)}
+\begin{longtable}{@{}lp{10.5cm}@{}}
+$M=8$ ($2^{22}$ bits, 1,5~s) & 0,50 y 0,55: ok en las tres señales (tono 1,12~kHz, dos tonos, continua); 0,60: cae la continua (bit 1\,284\,828); 0,65: caen dos de tres.\\
+$M=32$ ($2^{21}$ bits, 0,74~s) & 0,50 a 0,65: ok en las tres; 0,70: cae la continua (bit 1\,458\,897).\\
+Lazo simple (mismo $\max|H|$) & a 0,50 cae la continua en el bit 759\,710 y 3 de 6 señales caen antes de $2^{24}$ bits.\\
+\end{longtable}
+Luego la búsqueda \textbf{sí mejora la estabilidad también en corridas más largas y con más señales} (la ventaja se ve, el techo exacto no). Límites: $M=32$ solo se probó 0,74~s (no 5,9~s como el lazo simple) y el $\max|s|$
+interno sube de $\sim$1,3 a 6--7 ($M=8$) y 14--15 ($M=32$), o sea, los caminos viven más cerca del umbral (60). Coste en tiempo, ahora en corridas \emph{completas e iguales} (\texttt{tiempos\_busqueda.txt}, $2^{15}$ bits, un proceso):
+$M=1$: $\times2{,}7$; $M=8$: $\times17$; $M=32$: $\times69$ (no $\times160$).
+Comparación a igual $\max|H|$: lazo simple con 1,3 aguanta 0,70 con $-125$~dB; búsqueda con 1,5 ($M=32$) aguanta 0,65 con $-145$~dB (E4 corto): la búsqueda llega a un nivel parecido con mucho menos ruido, pagando tiempo.
+
+\subsection*{6.7 Otros}
+Guardados como scripts: \texttt{diagnostico\_error.py} (el error de 1 bit no es blanco: varianza 0,409; densidad 0,080 en banda sin el tono; tono $-15{,}3$~dB; predicción $-148{,}4$~dB frente a $-147{,}8$ medido) y \texttt{diagnostico\_cascada.py} (directa frente a cascada, instantes y primer bit distinto), con salidas en \texttt{resultados/}.
+El diseño admite \texttt{h\_inf} como parámetro (\texttt{teoria\_ntf.disenar\_corte}). \texttt{integrar} avisa si no converge; \texttt{cruce\_medido} se etiqueta ``$\leq$3.4k'' cuando no mira más abajo; la búsqueda acepta entrada en flujo.
+
+\section{Revisión de Opus (agente revisor, mensaje 58)}
+Veredicto: código y tablas coinciden con los archivos crudos (verificadas $\sim$40 cifras; re-ejecutadas E1 y la prueba $M=1$); fallos en la interpretación, corregidos arriba (techo estable, tiempo de E4, ``teoría conservadora'', zona omitida de espurios). Lo que propuso se atendió en la sección siguiente; lo no atendido se lista al final.
+
+\section{Prueba con una pieza real: Lacrimosa \texttt{v1-fiel.nava} (mensaje 60)}
+Todo \textbf{medido}. Herramienta: \texttt{tools/modulador/prueba_nava.py}; crudos en \texttt{resultados/nava\_sonda.txt}, \texttt{nava\_completa\_g050\_h150.txt} y \texttt{nava\_completa\_g065\_h140.txt}.
+
+\subsection*{7.1 Cómo se hizo (sin PCM intermedio, mensaje 37)}
+La función del \texttt{.nava} se evalúa \emph{a la tasa DSD64} (2\,822\,400~Hz) con \texttt{nava\_render} (la interfaz C del núcleo: cuadros $n..m$ a cualquier tasa, sin estado oculto) en trozos de $2^{20}$ cuadros que entran al lazo sin guardarse.
+La biblioteca compartida se compiló \emph{fuera} del repositorio (el núcleo y el CMake no se tocaron). Entrada por punto: \texttt{v1-fiel} es de clase A (suma de armónicos hasta $\sim$4,2~kHz con envolventes), no hay nada sobre $f_s/2$ y el punto es exacto (\texttt{docs/16}, 4.1).
+La pieza dura 39,68~s $=$ 112\,002\,240 bits por canal. Lazo: orden 7, ceros optimizados a 20~kHz, forma directa (suficiente en DSD64, ver 6.3).
+
+\subsection*{7.2 La pieza no cabe sin ganancia}
+Pico de la función: $0{,}936$ (L) y $0{,}945$ (R) en el crescendo final (38,86~s); nivel eficaz $0{,}13$--$0{,}15$; durante $\sim$30~s los picos están entre 0,2 y 0,6. \textbf{Sonda} (últimos 10~s, ambos canales, 28~M bits):
+\begin{longtable}{@{}lrrrr@{}}
+\textbf{Ganancia constante} & \textbf{$\max|H|=1{,}5$} & \textbf{1,4} & \textbf{1,3} & \textbf{1,2}\\\hline
+1,00 (0~dB) & cae 32,58~s & cae 33,86--36,36~s & cae 37,59~s & cae 38,82~s\\
+0,80 ($-1{,}9$~dB) & cae & cae & ok & ok\\
+0,65 ($-3{,}7$~dB) & cae L (R ok) & ok & ok & ok\\
+0,50 ($-6{,}0$~dB) & ok & ok & ok & ok\\
+\end{longtable}
+(``cae'' = $|s|$ superó el umbral de 60; en las corridas estables $\max|s|\approx1{,}0$.) Es decir: \textbf{sin ganancia, el lazo de un bit no aguanta el crescendo final de la pieza, ni siquiera con $\max|H|=1{,}2$.} Es el caso que la política del mensaje 39 prevé (ganancia constante, declarada y reversible; nunca recortar).
+
+\subsection*{7.3 Pieza completa (los 39,68~s, ambos canales; ~208~s de cálculo por canal)}
+Sin inestabilidad en ninguna de las dos configuraciones. El espectro se mide en 1 de cada 4 trozos de $2^{20}$ bits (25\,\% de la pieza; la estabilidad sí se comprobó en el 100\,\%). Ruido $n=y-g\,u$ (lo que el lazo añade a la señal), dB re seno unidad:
+\begin{longtable}{@{}lrrrrrr@{}}
+\textbf{Configuración} & \textbf{Canal} & \textbf{ruido 0--20k} & \textbf{20--50k} & \textbf{50--100k} & \textbf{SNR 0--20k (promedio)} & \textbf{SNR por ventana (mín.\ / mediana)}\\\hline
+$g=0{,}50$ ($-6$~dB), 1,5 & L & $-149{,}0$ & $-64{,}1$ & $-25{,}3$ & 128,5 & 105,1 / 126,8\\
+ & R & $-149{,}1$ & $-64{,}1$ & $-25{,}3$ & 129,8 & 114,0 / 129,0\\
+$g=0{,}65$ ($-3{,}7$~dB), 1,4 & L & $-138{,}6$ & $-54{,}2$ & $-26{,}5$ & 120,4 & 100,7 / 119,9\\
+ & R & $-139{,}0$ & $-54{,}1$ & $-26{,}3$ & 121,9 & 105,9 / 120,7\\
+\end{longtable}
+Las ventanas son de 0,37~s (27 por canal); la peor SNR cae en los pasajes más suaves (a los 20,8~s, señal $-44$ a $-33$~dB). Lectura: con $-6$~dB y el $\max|H|=1{,}5$ del plan se obtiene el ruido en banda más bajo ($-149$~dB, bajo el ruido térmico integrado de $-131$~dB); con $-3{,}7$~dB y $1{,}4$ se gana 2,3~dB de nivel a costa de 10~dB de ruido ($-139$~dB), todavía bajo la física. Para la música ambas son ``perfectas físicas'' en banda; la ultrasónica (50--100~kHz) queda en $-25$ dB, como prevé la teoría, y la tiene que quitar el filtro del conversor.
+
+\subsection*{7.4 Incidentes de la propia prueba (corregidos)}
+(1) Los tiempos de caída de la sonda salieron sumados con 29,7~s de más; corregido. (2) La primera medición de la pieza completa dio ruido $-72$~dB porque acumulaba trozos no contiguos como si lo fueran (discontinuidades entre ellos); se acumula ahora por trozo y los resultados concuerdan con los de las ventanas ($-149$ y $-139$~dB). Los archivos viejos se descartaron.
+
+\subsection*{7.5 Lo que esta prueba no es}
+No hay archivo DSF/DFF (eso es E5, con tu visto bueno) ni \emph{escucha}: nada de esto sustituye oírlo. El ruido medido es el que el lazo añade a la función según su propia estructura; no se comparó contra una reconstrucción independiente. Sin política de recuperación ante inestabilidad (solo la ganancia constante, elegida a mano con la sonda).
+
+\section{Receptor de espectro amplio: un animal imaginario que oye todo (mensaje 61)}
+El autor cambia el receptor: ya no un Homo sapiens sapiens (0--20~kHz, las cifras de $-149$/$-139$~dB), sino un animal imaginario que oye \emph{todas} las frecuencias. Medido con \texttt{tools/modulador/amplio\_espectro.py} (crudo: \texttt{resultados/amplio\_espectro.txt}): seno de 1~kHz, amplitud 0,5, $\max|H|=1{,}5$, $2^{20}$ bits, forma directa, ruido acumulado en $0$--$B$ para varias $B$ y varios lazos (ceros optimizados para 20, 100 y 300~kHz).
+
+\subsection*{8.1 Lo invariante: sin banda declarada no hay SNR}
+Un flujo de 1 bit tiene potencia 1 en cualquier instante ($y=\pm1$). Medido: el ruido total de $0$ a $f_s/2$ es $+2$~dB respecto al seno unidad, es decir SNR $=-8$~dB \emph{con cualquier tasa (DSD64, 128, 256), orden y diseño}. Es la ``cama de agua'': el modulador no elimina ruido, lo \emph{reparte}; integrando sobre todo el espectro, el ruido de cuantización no cambia. Para un oyente de banda infinita (hasta $f_s/2$) el 1~bit rinde $-8$~dB. Por tanto ``todas las frecuencias'' solo tiene sentido con un techo $B_a$ declarado: el techo del animal. Es el mismo principio de la regla rectora (el techo es el del formato), ahora con un techo mucho más alto.
+
+\subsection*{8.2 El ruido ya no es ultrasónico}
+Con ese receptor no existe ``fuera de banda'': lo que en la prueba Lacrimosa se llamó ruido ultrasónico ($-25$~dB en 50--100~kHz) y se confiaba al filtro del conversor, lo \emph{oye} el animal. Con el lazo optimizado para 20~kHz el SNR sobre 0--100~kHz es solo 19--27~dB en DSD64 (y no 140). Un filtro analógico que lo quite también quita información del animal (msg 39: más información, nada recortado).
+
+\subsection*{8.3 Medido: SNR en $0$--$B$ (dB), amplitud 0,5}
+\begin{center}\footnotesize\begin{tabular}{@{}llrrrr@{}}
+\textbf{Tasa, orden, ceros opt.} & & \textbf{0--20 k} & \textbf{0--100 k} & \textbf{0--300 k} & \textbf{0--1 M}\\\hline
+DSD64 o7 & 20 kHz & 142 & 19 & 8 & $-6$\\
+DSD64 o7 & 100 kHz & 49 & 43 & 12 & $-5$\\
+DSD64 o5 & 100 kHz & 56 & 46 & 11 & $-5$\\
+DSD64 & 300 kHz & \multicolumn{4}{l}{inestable (o5 y o7)}\\
+DSD128 o5 & 100 kHz & 87 & 77 & 18 & 3\\
+DSD128 o5 & 300 kHz & 50 & 33 & 30 & 6\\
+DSD256 o5 & 100 kHz & 120 & 110 & 41 & 10\\
+DSD256 o7 & 100 kHz & 137 & 128 & 30 & 10\\
+DSD256 o5 & 300 kHz & 82 & 65 & 59 & 12\\
+DSD256 o7 & 300 kHz & 79 & 64 & 59 & 13\\
+\end{tabular}\end{center}
+Lectura: (a) cada vez que se ensancha la banda protegida, la SNR \emph{en las bandas bajas cae} en picado (DSD64 o7: 142~dB en 0--20~k con ceros a 20~kHz, 49~dB con ceros a 100~kHz); el Homo sapiens sapiens pierde lo que el animal gana. (b) Ganar banda cuesta tasa: para 0--100~kHz con SNR $\ge 100$~dB hace falta DSD256 (110--128~dB); DSD128 da 77--84; DSD64 da 43--46. Para 0--300~kHz ni DSD256 pasa de 59~dB. (c) Con $B_a$ alto y tasa baja el lazo no es estable con $\max|H|=1{,}5$ (DSD64 con 300~kHz, DSD128 con 1411~kHz, DSD256 con 2822~kHz); la estabilidad es otra restricción (aún sin explorar bajando $\max|H|$).
+
+\subsection*{8.4 Qué cambia respecto al Homo sapiens sapiens}
+\begin{itemize}
+  \item El suelo físico integrado sube: $-173{,}8$~dB/Hz da $-124$~dB en 100~kHz, $-119$~dB en 300~kHz y $-114$~dB en 1~MHz; la ``precisión'' útil deja de ser 20~kHz. El criterio ``bajo el ruido térmico'' (docs/16) se evalúa sobre $B_a$, y ninguna tasa DSD actual lo alcanza en 300~kHz.
+  \item No hay región donde esconder el ruido (es lo que hace el modulador para el Homo sapiens sapiens en el ultrasonido). Con $B_a$ declarado, el mejor lazo es el que optimiza \emph{esa} banda y sus ceros; el resto se declara.
+  \item La tasa deja de ser un lujo: \emph{con $B_a$ alto la tasa mínima sale del $B_a$ pedido y la SNR deseada}. Es información para el aviso de exportación, no una tasa de referencia (msg 57).
+  \item El contenido de la señal: v1-fiel (armónicos hasta $\sim$4~kHz) no tiene nada por encima; para ese animal solo el v3 (bloques continuos con armónicos de ondas, filtro exacto) puede llevar música ahí. La integral exacta (E3) con kernel $\mathrm{sinc}^k$ atenúa poco hasta 100~kHz en DSD64 (menos de 0,02~dB) pero hay que comprobar la planitud a cientos de kHz.
+\end{itemize}
+
+\subsection*{8.5 Límites de esta medida}
+Un solo tono (1~kHz) y una amplitud (0,5), $2^{20}$ bits, forma directa (la cascada es necesaria desde DSD1024 y quizás antes: DSD256 o7 con 20~kHz resultó inestable en forma directa), sin exploración de $\max|H|$ por banda, sin música real. Los ceros por Legendre minimizan el ruido \emph{plano} en $[0,B]$; sin audiograma del animal no hay otro criterio. El ``animal'' sigue sin techo definido: hasta que el autor declare $B_a$ no se puede fijar tasa ni diseño.
+
+\section{¿Existe un sonido ``completamente puro''? DSD frente a PCM (mensaje 62; TEORÍA, no medido)}
+El autor aclara que el animal es una filosofía (representación pura de la música sin límite de banda), y pregunta si DSD debe descartarse y si el PCM no inyecta también ruido al modularse.
+
+\subsection*{9.1 Qué es cada ruido}
+\begin{itemize}
+  \item \textbf{Cuantización} (el de este documento): toda representación de palabra finita lo tiene. PCM de $N$ bits: potencia $\Delta^2/12$ repartida plana en $0$--$f_s/2$; relativa al seno unidad (potencia 1/2) es $2/(3\cdot4^N)$, es decir $-146{,}3$~dB para $N=24$, \emph{sumando toda la banda}. DSD ($N=1$): $-8$~dB totales (sección 8). La diferencia no es de ``tipo'', es de \emph{cantidad}: 138~dB.
+  \item \textbf{Térmico}: ningún dispositivo ni el aire lo evitan. Referencia del proyecto: $-173{,}8$~dB/Hz. Es el suelo físico: ``puro'' solo puede significar ``por debajo de este suelo''.
+\end{itemize}
+
+\subsection*{9.2 Cuántos bits bastan (cuenta teórica, supuestos: cuantización uniforme sin forma de ruido, seno a fondo de escala)}
+Densidad de PCM: $-1{,}76-6{,}02N-10\log_{10}(f_s/2)$ dB/Hz. Queda bajo el suelo térmico si $6{,}02N\ge172{,}0-10\log_{10}(f_s/2)$: $N\ge20{,}3$ a 192~kHz y $N\ge18{,}4$ a 2,8224~MHz. Con $N=24$ a 192~kHz la densidad es $-196$~dB/Hz (22~dB bajo el suelo térmico) y a 2,8224~MHz $-208$~dB/Hz. Es decir: un PCM ancho de 24 bits o más ya es ``puro'' hasta su Nyquist en el sentido físico, \emph{sin modulador de ruido}. El DSD sin forma de ruido estaría en $-59$~dB/Hz (115~dB sobre el suelo); su pureza depende por completo de esconder el ruido, y la sección 8 mostró que sin techo declarado no se puede.
+
+\subsection*{9.3 ``El dispositivo metálico también modula''}
+Cierto para los conversores que reciben PCM y lo pasan por un modulador sigma--delta interno (la mayoría de los chips): ese modulador es del fabricante y su ruido va a ultrasonido pensado para el oído del Homo sapiens sapiens. Existen conversores de escalera de resistencias (multibit, sin modulador) cuyo ruido lo fijan la precisión de las resistencias, el reloj y el suelo térmico. Esta frase es conocimiento general, no verificado aquí.
+
+\subsection*{9.4 Conclusión}
+Ningún formato muestreado es ``completamente puro'' (todos tienen techo $f_s/2$ y ruido finito); el único objeto sin techo es el propio \texttt{.nava}, la función continua. Lo alcanzable es ``bajo el suelo térmico hasta el techo del formato''. El PCM de palabra larga y tasa alta lo logra; el DSD no, salvo para un oyente acotado. Descartar o rebajar el DSD toca el criterio de lanzamiento de \texttt{docs/11} y de CLAUDE.md (``exportación DSD nativa'') y es decisión del autor; no se ha tocado.
+
+\subsection*{9.5 Explicación desde cero (mensaje 63)}
+El autor pidió reescribir la sección 9 sin jerga. Se le explicó en la conversación: ``ruido'' aquí es el error de redondeo entre la función continua y su copia numérica (un siseo sin patrón, no un sonido externo); $f_s$ es el número de medidas por segundo y $f_s/2$ la frecuencia más aguda representable (Nyquist); los bits son los niveles por medida; el DSD ``barre el ruido bajo la alfombra'' hacia las frecuencias altas, lo que solo sirve si el oyente no oye ahí.
+
+\subsection*{9.6 Teorema del muestreo y transparencia (mensaje 64)}
+Explicado al autor: $f_s$ = frecuencia de muestreo; $f_s/2$ = frecuencia de Nyquist (teorema de Nyquist--Shannon; antes Whittaker 1915, Kotelnikov 1933). Dos puntos por \emph{ciclo} de la onda más aguda, no dos en total: la curva es la única sin frecuencias sobre $f_s/2$ que pasa por \emph{todos} los puntos (interpolación con $\mathrm{sinc}$). La tasa fija el alcance en tono; los bits, la finura de nivel (el ruido). Argumento del autor a favor del DSD: el modulador es nuestro, el flujo final es conocido y medible, mientras que el último paso del PCM es un conversor desconocido que puede usar el mismo truco de forma de ruido. Es válido: transparencia $\neq$ pureza (se conoce el ruido, pero es grande fuera de banda), y el PCM tiene menos ruido inherente pero su paso final no lo controlamos ni lo hemos medido. Recomendación ajustada: ofrecer ambas exportaciones, cada una con su aviso honesto.
+
+\subsection*{9.7 La promesa no limita la creación; el chip manda al final (mensaje 65)}
+Explicado al autor: la promesa de banda limitada es del \emph{archivo exportado}, no del sonido; el \texttt{.nava} es continuo y no la hace, así que la libertad creativa no se toca; al exportar se elige una tasa cuyo techo $f_s/2$ cubra lo que se quiera conservar (PCM 192~kHz: 96~kHz; DSD64: 1,41~MHz) y lo que quede por encima se quita antes (si no, se disfraza de tono más grave: aliasing). Sobre el conversor: el chip reconstruye la curva; los DAC modernos de renombre suelen usar un modulador delta--sigma interno, de modo que el PCM se vuelve a remodular a pocos bits a alta tasa (lo cual es conocimiento general, NO verificado aquí; cifras de fabricante, de memoria: del orden de 120--140~dB de rango dinámico en 20~kHz). Conclusión: la superioridad teórica del PCM en el archivo ($-146$~dB totales) queda acotada por el suelo del chip y del analógico; si PCM o DSD suena mejor en un chip dado solo se decide midiendo ese chip o escuchando. Nuestra medida en DSD256 con banda de 100~kHz (SNR 110--128~dB) ya está en el orden del suelo de los chips.
+
+\section{Decisión del autor sobre el formato de lanzamiento (mensaje 66)}
+\textbf{Decidido por el autor (provisional):} (1) Para la versión de lanzamiento, el DSD (PDM) se mantiene como exportación principal: el modulador \emph{sin conexión} (software/GPU, con búsqueda hacia adelante, sin límite de tiempo real) ofrece un resultado más preciso y más cercano a la realidad que los moduladores en tiempo real de los conversores, aunque el PCM sea teóricamente superior en el archivo. (2) Esa exportación se orienta a la banda del Homo sapiens sapiens, 0--20~kHz (el autor escribió ``20 a 20.000 kHz''; se entiende 20~Hz a 20~kHz), por la estandarización industrial. (3) Esto \textbf{no} está alineado con la filosofía (representar todas las frecuencias, sin esconder ruido bajo la alfombra), por lo tanto \textbf{no es un método final}. (4) Objetivo abierto: buscar y crear un método de exportación que sí se alinee con la filosofía.
+
+\textbf{Observaciones de Claude (no decididas):} (a) el argumento depende de que el DAC reciba el flujo DSD sin volver a modularlo; muchos chips tienen vía directa, pero no está medido aquí. (b) Nuestro modulador también tiene problemas: la Lacrimosa exigió ganancia constante (el lazo cae sin ella) y no hay política de recuperación. (c) Declarar la banda es un parámetro del aviso de exportación: DSD64 $\to$ 20~kHz (SNR 142~dB medido); DSD256 con ceros a 100~kHz $\to$ 100~kHz (SNR 110--128~dB, sección 8). (d) Candidatos para el método alineado (no probados): el reproductor que evalúa el \texttt{.nava} a la tasa máxima del dispositivo (\texttt{docs/03}); la ``pieza de metal'' que module con la integral exacta; PCM de palabra muy larga y tasa muy alta, cuyo ruido queda bajo el suelo térmico sin forma de ruido (sección 9) pero pesa mucho más.
+
+\section{Discusión y propuesta tras el mensaje 67 (PROPUESTA de Claude, no decidida)}
+\textbf{Terminología (orden del autor):} no decir ``humano''; decir \emph{Homo sapiens sapiens}.
+
+\subsection*{11.1 ``De 0 a 20 kHz'' frente a ``de 20 a 20 kHz''}
+El oído del Homo sapiens sapiens cubre 20~Hz a 20~kHz. El modulador se optimiza y se mide de 0~Hz (continua) a 20~kHz porque (a) los ceros del lazo parten de continua y no existe un lazo útil que corte justo en 20~Hz, (b) conservar lo que hay por debajo de 20~Hz (infrasonido, continua) cumple ``más información, nada recortado'' (mensaje 39) y no cuesta nada. El ``20 a 20'' del mensaje es 20~Hz a 20~kHz; la banda protegida es 0--20~kHz.
+
+\subsection*{11.2 DSD64 frente a DSD128 (aclaración de signo y datos)}
+Aclaración: una SNR de 140~dB es \emph{menos} ruido que una de 120~dB (el ruido es $-148$ frente a $-120$~dB); no es al revés. DSD64 orden 7 con ceros a 20~kHz, $\max|H|=1{,}5$: SNR 142~dB con seno a 0,5 (\texttt{e2\_nivel.txt}); con la Lacrimosa real y ganancia de $-6$~dB: 127--129~dB de media, 101--114~dB en la peor ventana; a $-3{,}7$~dB: 120~dB. Los chips anuncian de memoria 120--140~dB (no verificado). Es decir: en banda DSD64 \emph{iguala} al chip, sin margen; no es incompetente pero tampoco holgado. DSD128 (orden 7, mismas condiciones): SNR 186~dB con seno a 0,5; ruido en 20--50~kHz $-63 \to -108$~dB y en 50--100~kHz $-25 \to -61$~dB (36~dB menos que DSD64); techo de nivel estable el mismo (0,50). Costo: doble de cálculo y de tamaño. Conclusión propuesta: \textbf{DSD128 como mínimo por defecto} (se comparte la intuición del autor), pero por \emph{margen en banda y ruido fuera de ella}, no porque DSD64 falle en 0--20~kHz; DSD64 queda como opción de borrador/compatibilidad con aviso. Falta medir la Lacrimosa real en DSD128.
+
+\subsection*{11.3 Política de ganancia (``después del lazo'')}
+El lazo de 1 bit solo es estable con entrada por debajo de $\sim$50--55~\% de la escala (medido, igual en todas las tasas); la convención SACD (0~dB = 50~\%) vive en el mismo límite. La Lacrimosa pica a 0,945. Opciones: (A) ganancia fija de $-6$~dB siempre (simple, predecible; pierde 6~dB en piezas suaves); (B) \textbf{automática después del lazo}: modular, mirar si el lazo cae, bajar la ganancia por pasos fijos y repetir hasta que toda la pieza pase con un margen, y \emph{declarar} esa ganancia en el informe y los metadatos para que se pueda restituir al reproducir; (C) reinicio del lazo al caer (deja un fallo audible; solo como red de seguridad y avisado); (D) ganancia que sigue a la señal (prohibida: mensaje 39, solo ganancia constante). \textbf{Propuesta: B, con tope de 0~dB, pasos de 0,5~dB y 1~dB de margen; con C solo de red de seguridad y siempre informado.} Valor por defecto de $\max|H|$: 1,4 con DSD128 (en DSD128 orden 5 baja la SNR de 149 a 142~dB, aún sobre 120; ganas margen de estabilidad).
+
+\subsection*{11.4 Qué son R y E5 y en qué orden}
+\textbf{R}: reescribir los bloques que fabrican el sonido (ondas con armónicos exactos, filtro como ecuación diferencial exacta, distorsión continua, ruido como serie de Fourier) para que la función no dependa de ninguna tasa; crea la versión v3 del \texttt{.nava} (v1 y v2 quedan congeladas). No toca el modulador; toca el origen de la señal. \textbf{E5}: pasar el modulador a C++ (forma en cascada, entrada en flujo desde el renderizador), escribir el archivo DSF/DFF y comprobar bit a bit contra el Python. \textbf{Orden propuesto: E5 primero} (con v1-fiel, que no usa los bloques de R): es lo que da un archivo que el autor puede \emph{escuchar}, y la escucha A/B decide DSD64/128, ganancia y $\max|H|$; después R, con su diseño presentado antes de programar.
+
+\section{Decisiones del autor del mensaje 68 (DECIDIDO)}
+Aceptadas por el autor: (1) \textbf{DSD128 es el m\'inimo} de exportaci\'on por defecto (DSD64 solo como borrador/compatibilidad con aviso); (2) \textbf{pol\'itica de ganancia B} (secci\'on 11.3: autom\'atica, constante, declarada; pasos de 0,5~dB, 1~dB de margen, tope 0~dB; reinicio del lazo solo como red de seguridad informada) y $\max|H|=1{,}4$ con DSD128; (3) orden \textbf{E5 antes de R} (``con esto ya se puede continuar''; se interpreta como visto bueno a E5, y R sigue exigiendo presentar su dise\~no antes de programar); (4) \textbf{queda prohibido} usar normalizador, compresor, limitador o recorte en la salida (\texttt{docs/11}, \texttt{docs/13}, CLAUDE.md). El autor har\'a una compactaci\'on de la conversaci\'on; el estado para retomar est\'a en la memoria y en el traspaso de \texttt{docs/01}.
+
+\section{Fase 2 hecha: el modulador en C++ con la Lacrimosa real (MEDIDO, mensaje 80)}
+\textbf{C\'odigo:} \texttt{src/dsd.cc} (dise\~no del lazo, lazo en cascada, escritor DSF), \texttt{src/sampler.cc} (integral exacta en flujo), \texttt{src/export.cc} (ganancia B, hilos), \texttt{src/wav.cc}; pruebas en \texttt{tests/dsd\_test.cc}.
+\begin{itemize}
+  \item \textbf{Identidad con Python, bit a bit:} con los coeficientes del modelo de Python, el lazo C++ da los mismos $2^{15}$ bits en cuatro casos (forma directa y en cascada; \'ordenes 5 y 7). Detalle que costó encontrar: desde Python 3.12 \texttt{sum()} suma los reales con compensaci\'on (Neumaier), no en orden simple; el lazo C++ lo imita solo en el modo de prueba (\texttt{python\_sum}). El dise\~no de polos y ceros en C++ (\texttt{double} y \texttt{long double}) coincide con el de Python a $10^{-9}$.
+  \item \textbf{Integral exacta:} la forma cerrada en tramos lineales de la envolvente y la cuadratura de Gauss en las ventanas que tocan una esquina coinciden con una cuadratura independiente de 4000 cortes a $6\cdot10^{-11}$ ($k=1$), $2\cdot10^{-10}$ ($k=2$) y $2\cdot10^{-11}$ ($k=3$); trozos distintos dan valores id\'enticos; el n\'ucleo 0 coincide con \texttt{render()} a $10^{-13}$.
+  \item \textbf{Estabilidad real en la Lacrimosa fiel (39,683~s):} a DSD128, con la pieza sin tocar el lazo cae a los 32,6~s (0~dB), 33,9~s ($-0{,}5$), 37,6~s ($-1{,}0$ y $-1{,}5$) y 38,8~s ($-2{,}0$ y $-2{,}5$); pasa con $-3{,}0$~dB; con el margen de 1~dB la ganancia constante declarada es de $\mathbf{-4{,}0}$~dB. A DSD64 la declarada es $-3{,}5$~dB. En la pasada final $\max|s|=1{,}04$ (DSD128) y 1,08 (DSD64), muy lejos del umbral de 60.
+  \item \textbf{Ruido real} (\texttt{tools/modulador/medir\_dsf.py}, error $e=\text{bits}-u$ del archivo frente a la entrada ideal, dB respecto de un seno de amplitud 1; ventanas de $2^{19}$ bits en ocho instantes de la pieza): DSD128, 0--20~kHz $-180$ a $-183$~dB, 20--50~kHz $-99$~dB, 50--100~kHz $-52$~dB; SNR en 0--20~kHz de 159 a 167~dB. DSD64 (cuatro instantes): $-136$ a $-138$~dB, $-53$~dB y $-26$~dB; SNR 118--124~dB. Coincide con la tabla de \texttt{costo\_h.txt} medida con Python ($-183{,}2$, $-99{,}5$, $-51{,}8$ para DSD128, orden 7, $\max|H|=1{,}4$): el programa real rinde lo que el banco predijo. Resultados en \texttt{tools/modulador/resultados/lacrimosa\_dsd.txt}.
+  \item \textbf{Velocidad (sin optimizar, 16 hilos de esta m\'aquina):} DSD128 de 39,7~s en 106~s (0,37 veces el tiempo real; domina probar 27 ganancias a la vez, 24 minutos de CPU); DSD64 en 56~s; PCM de 24 bits a 96~kHz en 0,5~s. La fase 4 apunta a $\ge1{:}1$.
+  \item \textbf{Qu\'e no se ha medido:} la escucha (la hace el autor con \texttt{salidas/lacrimosa-v1-fiel/}), estabilidad en piezas distintas de la Lacrimosa, y el DSD a tasas mayores que 128.
+\end{itemize}
+
+\section{Lo que NO se ha hecho y lo que sigue}
+\begin{itemize}
+  \item \textbf{R} (erradicar el cálculo por muestras, versión v3 con bloques continuos): requiere presentar al autor el diseño concreto antes de programar. No se ha escrito código del núcleo ni del formato.
+  \item \textbf{E5} (núcleo C++, escritor DSF/DFF): requiere el visto bueno del autor. \textbf{E6}: \texttt{vk\_compute}.
+  \item Limitaciones de lo medido: estabilidad larga solo en DSD64 con ceros a 20~kHz y 5,9~s (DSD128/256/512 solo en el barrido corto de $2^{20}$ bits o más, no en corridas largas); seis señales, no música real;
+        la búsqueda $M=32$ solo 0,74~s; una sola \emph{semilla} (todo es determinista); DSD1024 solo verificado en el espectro de $H$, no en estabilidad; sin política de recuperación probada;
+        y nada sustituye la escucha A/B del autor.
+  \item \textbf{Política ante inestabilidad (propuesta, sin código):} el modulador vigila $|s|$ (umbral calibrado: 60, con $|s|\approx1{,}1$--$1{,}5$ en régimen); al cruzar el umbral \emph{nunca reinicia en silencio}: informa el instante y el nivel y la exportación repite desde un punto
+        anterior con una ganancia constante menor, declarada y reversible (mensaje 39). Falta implementarla y medir cuántas veces ocurre en música real.
+  \item \textbf{Decisiones que son del autor antes de E5:}
+  \begin{enumerate}
+    \item ¿Qué $\max|H|$ por defecto? (1,5: mejor ruido, aguanta 0,45; 1,4: aguanta 0,60 con $\sim$10~dB más de ruido en banda; 1,3: aguanta 0,70 con $\sim$23~dB más; ver 6.2). Propuesta: 1,4, a confirmar escuchando A/B.
+    \item ¿Lazo simple o búsqueda hacia adelante? (la búsqueda gana nivel con poco ruido a un coste de $\times17$ ($M=8$) o $\times69$ ($M=32$) en Python; en \texttt{vk\_compute} los $M$ caminos se paralelizan.)
+    \item ¿El aviso de exportación y \texttt{docs/13} reflejan estas cifras (nivel que aguanta, tonos de reposo con continuas pequeñas, estabilidad solo hasta 5,9~s probados)?
+    \item ¿Se admite una mitigación opcional de los tonos de reposo (dither o variación declarada)? Hoy no existe.
+  \end{enumerate}
+  \item Para E5 el lazo debe ir \textbf{en cascada de secciones} (6.3) y con la entrada \textbf{en flujo}.
+\end{itemize}
+\section{Fase 3 y 4: s\'intesis continua medida (v3-continua, mensajes 80--81)}
+Medido con \texttt{nava exportar} (versi\'on de lanzamiento, 16 hilos, RTX 3050 port\'atil): \textbf{v3-continua DSD64} (39,8~s de m\'usica, banda de exportaci\'on 25~kHz, n\'ucleo 3): $2204{,}5$~s con la tolerancia de anclas $10^{-10}$ (ganancia declarada $-3{,}5$~dB) y $454$~s con $10^{-9}$ y tablas reutilizadas (ganancia declarada $-3{,}0$~dB; los bits cambian porque el lazo es ca\'otico ante diferencias de $10^{-9}$, no la calidad). Lazo estable ($\max|s|=1{,}05$). \textbf{Despu\'es de la interpolaci\'on cuadr\'atica, la funci\'on evaluada una sola vez y la GPU de doble-simple} (diferencia con la CPU $10^{-13}$): 87--100~s (2,2 a 2,5 veces la m\'usica). \textbf{Despu\'es del cierre de la fase 4} (\texttt{docs/18}: falsa compartici\'on entre moduladores, solapamiento de la CPU con la GPU, pol\'itica de ganancia por etapas): \textbf{29 a 34~s con \texttt{--gpu} (0,73 a 0,85 veces la m\'usica)}, 86~s s\'olo con CPU; DSD128 con \texttt{--gpu}: 69,7~s (1,75). La cota de $5\cdot10^{9}$ t\'erminos/s que figuraba aqu\'i no era la limitaci\'on real (ver \texttt{docs/18}).
+
+\end{document}

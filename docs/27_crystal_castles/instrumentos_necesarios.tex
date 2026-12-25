@@ -1,0 +1,78 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{27b --- Instrumentos digitales que hacen falta para Crystal Castles (empezando por \emph{Sad Eyes})}
+\author{Nerio y Claude}
+\date{2026-12-20 (mensaje 144). PROPUESTA: nada de esto est\'a construido; cada instrumento pasa por el autor antes del c\'odigo.}
+\begin{document}\maketitle
+
+\section*{Punto de partida}
+Lo que pide \emph{Sad Eyes} est\'a en \texttt{crystal\_castles.tex}, secci\'on final. Todo lo de abajo cumple las reglas del
+proyecto: es una funci\'on continua del tiempo, definida sin banda, tasa ni precisi\'on (msg 75), sin distorsi\'on, sin
+filtros discretos y sin muestras; cada instrumento con su c\'odigo propio, su camino preciso y su camino sin precisi\'on,
+y su or\'aculo (como \texttt{docs/26}). Est\'an en el orden en que mejorar\'ian \emph{Sad Eyes}.
+
+\section{\texttt{sinte}: el sintetizador anal\'ogico ideal (lo m\'as urgente)}
+\textbf{Estado (2026-12-20, msg 145): HECHO} como oscilador ideal, no anal\'ogico simulado: ver \texttt{docs/28\_sinte.tex}
+(la resonancia cabe y queda para despu\'es).
+
+Un oscilador ideal de \textbf{sierra}, \textbf{cuadrada} o \textbf{pulso de ancho variable}, con un \textbf{filtro} que se abre y
+se cierra, \textbf{copias desafinadas} y \textbf{portamento}. Todo en forma cerrada:
+\begin{itemize}
+  \item \textbf{Sierra:} $\sum_{n\ge1}\rho^{n-1}\sin(n\varphi)/n=\frac1\rho\operatorname{atan2}(\rho\sin\varphi,1-\rho\cos\varphi)$ (la
+        de la viola). \textbf{Pulso de ancho $d$:} diferencia de dos sierras desfasadas $2\pi d$, cerrada; $d$ puede moverse
+        de forma continua (modulaci\'on de ancho de pulso). \textbf{Cuadrada}: $d=1/2$ (la serie de impares).
+  \item \textbf{Filtro:} el brillo $\rho$ hace de frecuencia de corte; aqu\'i se vuelve una \emph{funci\'on del tiempo} con su
+        propia envolvente (ataque, ca\'ida, sostenido, suelta), que es el gesto del filtro anal\'ogico que se abre y se
+        cierra. La \textbf{resonancia} es un pico alrededor del arm\'onico $k$ con forma $\sum_n r^{|n-k|}\sin(n\varphi)$: dos
+        series geom\'etricas a cada lado de $k$, cerradas; para un $k$ no entero se mezclan $\lfloor k\rfloor$ y $\lceil
+        k\rceil$ de forma continua.
+  \item \textbf{Unison:} $N$ copias con desafinaci\'on exacta (cents como raz\'on) y su lugar en el est\'ereo, el coj\'in del
+        trance. \textbf{Sub-oscilador} senoidal una octava abajo. \textbf{Portamento} con fase exacta (la integral cerrada de la
+        frecuencia, como el ligado de la viola).
+  \item Para \emph{Sad Eyes}: el coj\'in de acordes, el arpegio, el sinte que dobla la voz y el bajo senoidal.
+\end{itemize}
+
+\section{\texttt{golpe}: percusi\'on tonal (bombo, toms)}
+Un seno cuya frecuencia cae de forma \textbf{exponencial}, $f(\tau)=f_1+(f_0-f_1)e^{-\tau/T_f}$, con fase exacta (la integral
+es cerrada) y amplitud que cae con su propia constante; brillo opcional con las series de arriba. Hoy el bombo se imita con
+una viola que se desliza en l\'inea recta; la ca\'ida exponencial es la del bombo electr\'onico.
+
+\section{\texttt{ruido}: ruido continuo sin techo de banda (lo m\'as dif\'icil)}
+Platillos, hi-hats, la caja, el siseo y la aspereza de Crystal Castles necesitan ruido. Es el pendiente de los msgs 71 y 75:
+un ruido \emph{definido} sin banda m\'axima, determinista (la misma semilla da la misma funci\'on en cualquier computadora) y
+que se pueda exportar a cualquier tasa. Idea a estudiar: una suma infinita de senos con frecuencias y fases
+pseudoaleatorias, con densidad que crece sin fin y energ\'ia por banda dada por una ley (por ejemplo $1/f$ o plana), filtrada
+con la misma clase de envolventes que \texttt{sinte}. Sin \'el, la bater\'ia de Crystal Castles queda incompleta.
+
+\section{\texttt{espacio}: eco y reverberaci\'on continuos}
+El ambiente que \emph{s\'i} armoniza todo (msg 144) se puede llevar m\'as lejos. \textbf{Eco}: copias retrasadas y
+atenuadas de cualquier voz (los retrasos son tiempos racionales, no muestras): f\'acil y cerrado, hoy se hace a mano
+repitiendo notas. \textbf{Reverberaci\'on}: un banco de resonadores amortiguados (reverberaci\'on modal) excitado por cada
+nota. Para un seno de entrada la respuesta de cada resonador es cerrada; para las series infinitas cada arm\'onico recibe su
+ganancia compleja y la suma deja de ser geom\'etrica, as\'i que hay que estudiar c\'omo sumarla hasta la precisi\'on declarada
+sin cortar la banda.
+
+\section{\texttt{voz}: la voz digital (despu\'es)}
+La extra\~neza de Auto-Tune: altura pegada a la escala con saltos r\'apidos y sin vibrato, y formantes de vocal. Es el mismo
+camino que el coro del msg 131 (vocales primero) y, para las consonantes, necesita \texttt{ruido}. Mientras tanto la melod\'ia
+la canta un \texttt{sinte} o una viola suave con ligado corto.
+
+\section*{Orden propuesto y lo que se puede hacer hoy}
+\begin{enumerate}
+  \item \texttt{sinte} (con filtro como funci\'on del tiempo, resonancia, pulso, unison).
+  \item \texttt{golpe}.
+  \item \texttt{espacio} (eco primero; reverberaci\'on despu\'es de medirla).
+  \item \texttt{ruido} (necesita su propio dise\~no; es el pendiente m\'as antiguo).
+  \item \texttt{voz} (con el coro).
+\end{enumerate}
+\textbf{Hoy, sin c\'odigo nuevo:} la viola \emph{ya es} una sierra ideal con brillo que cambia dentro de la nota
+(\texttt{presion=1>0.2} cierra el filtro), amplitud que cae (\texttt{arco}), portamento y desafinaci\'on libre: hace de
+\texttt{sinte} de sierra. La tapada del \'organo con brillo 0 es un seno puro: hace de bajo senoidal. Con eso se rehace
+\emph{Sad Eyes} (versi\'on E del laboratorio) mientras el autor decide sobre los instrumentos nuevos.
+
+\end{document}

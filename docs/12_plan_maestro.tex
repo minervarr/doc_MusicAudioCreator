@@ -1,0 +1,140 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array}
+\geometry{margin=2.2cm}
+\title{Plan maestro\\\large Del \texttt{.nava} a un máster de calidad infinita (DXD, coma flotante y DSD nativo) con cómputo en Vulkan}
+\date{2026-12-16 (borrador para que el autor lo corrija; mensaje 37)}
+\begin{document}\maketitle
+
+\section{Propósito}
+Fijar de una vez la idea y el orden de trabajo antes de escribir código. Se apoya en el principio rector
+(\texttt{docs/11}): \emph{un máster de calidad infinita; toda exportación es una muestra de la función}.
+
+\section{Reglas inamovibles (del autor)}
+\begin{enumerate}
+  \item \textbf{DSD solo nativo. Nunca se convierte DXD (ni ningún PCM) a DSD en este proyecto.} «Nativo» significa que el
+        modulador sigma-delta recibe la \emph{función evaluada directamente a su propia tasa}, sin ninguna etapa PCM intermedia ni
+        filtros de interpolación o diezmado de por medio. Si alguna vez se pide un DSD y no se puede hacer así, no se produce.
+  \item \textbf{El cómputo del producto es Vulkan} (compute shaders). Razones del autor: velocidad (meta mínima 1:1, un segundo
+        de música en un segundo de cálculo, y se espera mucho más) y la \emph{edición en tiempo real} a futuro.
+  \item \textbf{Hardware de consumo es un hecho aceptado, no un obstáculo}: un equipo de audio de consumo corresponde a una GPU
+        de consumo. Las limitaciones se \textbf{advierten con claridad}, en el programa y en el manual (\texttt{docs/13}), para que
+        cualquiera decida con conocimiento y pueda mejorar su equipo.
+  \item \textbf{La calidad no se negocia en silencio}: si el equipo no alcanza la calidad máxima, el programa lo dice (qué falta, qué
+        calidad logra) antes de renderizar; nunca degrada sin avisar.
+  \item Licencia de vk\_compute: AGPLv3 (mensaje 39).
+  \item Reglas ya vigentes: sin normalizaciones por defecto, todo dentro del programa, una versión de una pieza nunca se sobrescribe.
+\end{enumerate}
+
+\section{El motor de cálculo vive en un proyecto aparte: \texttt{vk\_compute}}
+Por decisión del autor (mensaje 38) el cómputo con Vulkan es un proyecto \emph{reutilizable} en \texttt{/home/nerio/code/minervarr/vk\_compute}, que
+este proyecto usará como \textbf{submódulo de git}. Allí está todo para que se construya (\texttt{CLAUDE.md}, \texttt{docs/00} a \texttt{docs/08}, hitos V0 a V10). Reparto:
+\emph{vk\_compute} es el motor genérico (dispositivo, memoria, grafos, bloques de matemática de 64 bits, \emph{scan}, FFT); \emph{musicAudioCreator} aporta los
+\textbf{kernels de audio} (osciladores, filtros, modulador de DSD; \emph{la distorsión fue erradicada}, mensaje 69) y los formatos. Correspondencia de hitos: M0 $\leftarrow$ V5; M2 $\leftarrow$ V1 a V4;
+M3 $\leftarrow$ V6 y V7; M4 $\leftarrow$ V7; M5 $\leftarrow$ V4 y V5; tiempo real $\leftarrow$ V9; reverberación $\leftarrow$ V8. Añadir el submódulo
+(\texttt{git\_wrapper}) se hará cuando el autor lo autorice y exista un primer \emph{commit} allí.
+
+\section{Arquitectura en capas}
+\begin{longtable}{@{}p{3.6cm}p{12cm}@{}}
+\textbf{Capa} & \textbf{Responsabilidad}\\\hline
+1. Descripción & El \texttt{.nava}: una función continua del tiempo, con tiempo y frecuencia exactos (racionales). No sabe nada de formatos.\\
+2. Contrato de evaluación & «Dame las muestras $n$ a $m$ de ambos canales, a la tasa $R$» (ya existe). Sin estado oculto. Es la base de la edición en tiempo real.\\
+3. Motor de cálculo (Vulkan) & Evalúa osciladores y filtros (sin distorsión: erradicada, mensaje 69) por bloques en la GPU, con precisión de máster.\\
+4. Formatos de salida & WAV de coma flotante de 32 y 64 bits; PCM entero; preajuste DXD (352,8~kHz); \textbf{DSD nativo} (modulador sigma-delta propio, escritor DSF/DFF).\\
+5. Dispositivo & Es del motor de audio de Matrix\_Player (negociación de formato, conversión robusta); \emph{solo con permiso del autor}.\\
+6. Avisos & Un informe de capacidades (GPU elegida, doble precisión, calidad lograda, tiempo estimado frente a 1:1) que se muestra siempre y está explicado en el manual.\\
+\end{longtable}
+El renderizador actual en CPU se conserva con dos papeles (mensaje 39): \textbf{oráculo de pruebas} (la forma de saber que el cálculo de la GPU es correcto, medida a medida, y de comparar GPU de distintos fabricantes) y \textbf{nivel «borrador» de la vista previa} (calidad reducida, etiquetada como tal). \emph{No} es un camino de exportación de calidad de máster.
+
+\section{Decisiones técnicas clave}
+\subsection*{Precisión en la GPU}
+\begin{itemize}
+  \item La GLSL no trae seno ni coseno de doble precisión. Se escriben \textbf{propios} (reducción de rango y polinomio), medidos contra
+        \texttt{long double} en la CPU.
+  \item \textbf{Fase exacta con enteros de 64 bits} (los tienen las dos GPU de esta máquina): la CPU calcula en 128 bits la fase de arranque de
+        cada bloque y la GPU avanza con aritmética entera exacta; la frecuencia racional sigue sin deriva.
+  \item Doble precisión: la RTX 3050 Laptop la tiene (con rendimiento reducido); la Intel UHD no. Sin doble precisión el programa avisa
+        (regla~4) y declara la precisión que obtiene.
+\end{itemize}
+\subsection*{Osciladores exactos y barato por muestra}
+La suma directa de armónicos cuesta (número de armónicos $\times$ muestras): crece mucho a tasas altas, y sobre todo a la de DSD. Se evalúan
+\textbf{tres estrategias} con medidas antes de elegir, todas propias:
+\begin{enumerate}
+  \item \textbf{Suma por recurrencia de fasores} (base exacta, coste proporcional a los armónicos). Es también la referencia de las otras dos.
+  \item \textbf{Forma de onda de banda limitada exacta en una tabla por tono}, calculada una vez con la suma exacta y leída con interpolación de
+        orden alto y tabla muy sobremuestreada; el error se mide y se fija por debajo del suelo del formato. Coste casi constante por muestra.
+  \item \textbf{Forma cerrada} de la serie truncada a partir del núcleo de Dirichlet (a derivar y comprobar): una evaluación de coste constante
+        por muestra, sin tabla. Es investigación: puede no salir; las dos anteriores no dependen de ella.
+\end{enumerate}
+\subsection*{Filtro y modulación (la distorsión fue erradicada: mensaje 69)}
+\begin{itemize}
+  \item El filtro es recursivo, pero cada paso es una transformación afín $2\times2$ del estado, y esas se componen de forma asociativa: se
+        calcula en paralelo a lo largo del tiempo con un \emph{prefijo paralelo} (\emph{scan}) y se reparte por bloques, con el estado
+        pasado entre bloques. Si el \emph{scan} no cumple la precisión, se paraleliza por voces (cada voz en serie).
+  \item \textbf{Retirado (mensaje 69):} la distorsión, con su sobremuestreo y su FIR, queda erradicada. Ning\'un bloque nuevo la reemplaza salvo que pase la prueba de concepci\'on de \texttt{docs/11}.
+  \item Los moduladores (\texttt{lfo}, \texttt{curva}) son funciones del tiempo: se evalúan donde se necesitan.
+\end{itemize}
+\subsection*{DSD nativo}
+\begin{itemize}
+  \item \textbf{Banda del formato.} El oscilador incluye armónicos hasta donde el formato \emph{puede representar señal}. En PCM es Nyquist. En DSD
+        el modulador empuja su ruido hacia lo agudo, y por encima de cierta frecuencia el ruido supera a la señal; ese límite se \emph{mide}
+        en el modulador propio y es el parámetro de banda de DSD (típicamente muy por debajo de su Nyquist). Se documenta con su medida.
+  \item \textbf{Modulador sigma-delta propio}, de orden alto y estable, con realimentación: es serie en el tiempo (un canal por hilo, en
+        tubería con la GPU). Barato frente a la evaluación de la señal. Su calidad (ruido en banda, estabilidad con señales fuertes) es el
+        techo real del DSD y se mide con FFT.
+  \item \textbf{Tasas}: DSD64 (2,8224~MHz), DSD128, DSD256 y DSD512. Archivos \texttt{.dsf} y \texttt{.dff}, que el motor de audio del autor ya sabe leer.
+\end{itemize}
+\subsection*{Edición en tiempo real (futuro, pero condiciona hoy el diseño)}
+El contrato «muestras $n$ a $m$» más cálculo por bloques permiten volver a evaluar solo la zona editada. Los tonos con memoria (filtro, vibrato)
+guardan puntos de control de estado por tono (una caché que no cambia el resultado). Nada del diseño debe asumir un renderizado completo y de una vez.
+
+\section{Vista previa por niveles (futuro editor gráfico, mensaje 39)}
+\begin{longtable}{@{}p{2.3cm}p{3cm}p{10.4cm}@{}}
+\textbf{Nivel} & \textbf{Cálculo} & \textbf{Qué ofrece}\\\hline
+Borrador & CPU & Calidad baja, aproximaciones propias de un nivel bajo (como opciones explícitas), garantizado en tiempo real: espacio y suena.\\
+Media & CPU o GPU de precisión simple & Mejor calidad; en tiempo real si el equipo alcanza.\\
+Alta & GPU, máxima calidad del dispositivo de audio & Puede tardar: se calcula por adelantado y empieza a sonar con reserva.\\
+Real & GPU, calidad de máster (\emph{doble precisión}) & La que se exportará. Tiempo real si el equipo alcanza (razón $\ge1{:}1$); si no, se avisa.\\
+\end{longtable}
+\textbf{Reglas}: el motor de audio (Matrix\_Player) adapta cada nivel al dispositivo de salida (tasa y profundidad); ante falta de reserva se \emph{pausa con aviso}, nunca se corrompe el sonido; el nivel y su calidad real se muestran siempre. Esto condiciona a vk\_compute (V9: parámetros de calidad por kernel, anillo por adelantado, progreso consultable) pero la ruta de CPU es de este proyecto. El editor gráfico no está en el alcance de los hitos M0 a M8; se planificará aparte.
+
+\section{Calidad y verificación}
+Se mide, no se supone. Cada hito trae su comprobación: error frente a \texttt{long double} del oráculo, espectro por FFT (aliasing, ruido), igualdad
+entre tramos y entero, y comparación entre las dos GPU de esta máquina. La meta de tiempo se mide en la RTX 3050: \textbf{aceptación $\ge$ 1:1} para el \emph{Lacrimosa}
+completo en DXD de 64 bits y en DSD64 nativo; las tasas más altas se informan con su razón real.
+
+\section{Avisos al usuario (resumen; el manual los explica)}
+Al empezar un render o una exportación el programa muestra, siempre y sin esconderlo: la GPU elegida; si tiene doble precisión; la
+\textbf{calidad que logrará} (precisión de fase, rechazo de aliasing, ruido en banda); el \textbf{tiempo estimado} y su razón frente a 1:1; y, si algo
+queda por debajo del máximo, \emph{qué cambiar} (otra GPU, otra tasa). Texto fijo en el manual (\texttt{docs/13}, sección «Advertencias de calidad»).
+
+\section{Hitos, en orden, con criterio de aceptación}
+\begin{longtable}{@{}p{1cm}p{6cm}p{8.6cm}@{}}
+\textbf{H} & \textbf{Qué} & \textbf{Se acepta cuando}\\\hline
+M0 & Inventario y mediciones previas & Contamos qué sirve del \texttt{vk\_canvas} del autor (solo lectura; hoy es gráfico, sin cómputo); microprueba de rendimiento de la
+RTX 3050 (enteros de 64 bits y doble precisión) que fije números reales para decidir entre las tres estrategias de oscilador.\\
+M1 & Exportación de coma flotante (CPU, sin Vulkan) & WAV de 32 y de 64 bits y preajuste DXD con el renderizador actual: ya cumple parte del criterio de lanzamiento y sirve de oráculo.\\
+M2 & Servicio Vulkan mínimo & Instancia, dispositivo, cola de cómputo, informe de capacidades y avisos (regla~4); un seno exacto evaluado en la GPU igual al oráculo.\\
+M3 & Osciladores exactos en GPU & Sierra, cuadrada y triangular (el ruido queda pospuesto, mensaje 71) sin aliasing medible sobre $-144$~dB; elegida la estrategia con datos.\\
+M4 & Filtro y moduladores en GPU & Iguales al oráculo; tono con filtro por bloques idéntico al entero.\\
+M5 & Reexportar la v1 y la v2 en DXD de 64 bits & Razón $\ge$ 1:1 en la RTX 3050; el autor compara contra los WAV de hoy.\\
+M6 & Modulador sigma-delta propio + escritor DSF/DFF & Banda y ruido medidos; archivo que Matrix\_Player abre.\\
+M7 & DSD nativo desde la función & Razón $\ge$ 1:1 para DSD64; el autor lo oye en su DAC. \textbf{Nunca} pasa por DXD.\\
+M8 & Manual del programa y criterio de lanzamiento & Manual (\texttt{docs/13}) completo con advertencias; lista de lanzamiento de \texttt{docs/11} cumplida; camino al dispositivo acordado con el autor.\\
+\end{longtable}
+Lo ya aprobado de la etapa 1b de \texttt{docs/10} (osciladores exactos, sobremuestreo configurable, sin normalizaciones, exportación flotante) queda
+absorbido: M1 a M5. Los \textbf{instrumentos con nombre} (\texttt{docs/14}) van después de M5, para construirlos sobre sonidos que ya cumplen.
+
+\section{Riesgos y puntos abiertos}
+\begin{itemize}
+  \item \textbf{Rendimiento en doble precisión de la RTX 3050} (las GPU de consumo suelen rendir mucho menos en doble que en simple; cifra general, sin medir aquí).
+        Por eso las estrategias 2 y 3 de oscilador y la microprueba M0; se decide con números, y la meta 1:1 es de aceptación, no una suposición.
+  \item \textbf{Deriva entre GPU}: un resultado en coma flotante puede variar por fabricante. Se acota con el oráculo y se informa.
+  \item \textbf{Banda y pico de DSD} (política del autor, mensaje 39, en \texttt{docs/11}): banda \emph{generosa} (prefiero que sobre), medida en M6; el pico se maneja con ganancia constante, declarada y reversible, nunca recorte. Los valores exactos salen de medir el modulador.
+  \item \textbf{Dependencias de compilación}: cabeceras de Vulkan y \texttt{glslc} (presentes en esta máquina) solo al compilar; el SPIR-V puede guardarse ya generado.
+        En tiempo de ejecución, el cargador de Vulkan del sistema, como \texttt{libasound} para el audio. Opción de CMake apagada por defecto; sin ella el producto sigue compilando.
+  \item \textbf{Matrix\_Player y el motor de audio}: no se tocan ni se suben sin permiso del autor.
+\end{itemize}
+\end{document}

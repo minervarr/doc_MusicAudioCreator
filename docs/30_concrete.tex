@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{fancyvrb}
+\begin{document}
+\section*{Concrete (Crystal Castles), versi\'on A ``sinte'' (2026-12-21)}
+Fuente: \texttt{laboratorio/transcripcion/entrada/ujnt9ovyby0zb/194375391.6.flac}, \emph{Concrete}, \emph{Amnesty (I)} (2016), pista 9,
+3:16.49, 44.1 kHz, 16 bits. Pedido del autor (mensajes 150--153): el sonido y la m\'usica lo m\'as cercanos posibles, como master
+de calidad infinita. Todo vive en el laboratorio (no se distribuye); el \texttt{.nava} es la funci\'on y cualquier exportaci\'on es
+solo una muestra suya.
+
+\subsection*{Lo medido (no supuesto)}
+\begin{itemize}
+  \item \textbf{Tempo 129.0 bpm.} \texttt{analizar.py} dio 128.5 (redondeo); el error de pulsos era de 330 ms. Con barrido fino, a 129.0 el 64 \%
+        de los bombos cae a menos de 20 ms de un pulso; a 128.9 y 129.1, el 22 \% y el 20 \%. Fase del primer pulso: 4 ms.
+  \item \textbf{Rejilla:} los sintes (dettato) caen en la rejilla de semicorcheas el 97 \% de las veces (azar: 43 \%). El bajo y la voz
+        (Basic Pitch) no (concentraci\'on de fase 0.03--0.10): se dejan al milisegundo medido. Unidad del archivo: 1/129000 s
+        (1 ms = 129, pulso = 60000, fusa = 7500; todo exacto).
+  \item \textbf{Energ\'ia:} bater\'ia 54 \% y bajo 34 \%, casi todo por debajo de 250 Hz; sintes 6 \%; voz 5 \%.
+  \item \textbf{Bater\'ia:} 468 de los 594 golpes graves detectados est\'an a medio pulso unos de otros. No se puede decidir midiendo si son
+        bombos o sub-bajo filtrado a la pista; es energ\'ia real del original y se reproduce como bombo. Pendiente de o\'ido.
+\end{itemize}
+
+\subsection*{C\'omo se construy\'o}
+Demucs (6 pistas), Basic Pitch (bajo y voz), dettato (sintes); MuScriptor no corri\'o (falta el inicio de sesi\'on de Hugging Face).
+Las notas se limpian contra el audio (\texttt{limpiar.py}). Bajo y sintes son \texttt{sinte} (sierra; el bajo con sub, los sintes $\times3$
+desafinados y abiertos); la bater\'ia sale de la pista real (bombo y caja de \texttt{sinte}, hi-hats tonales); la voz es una viola
+(a\'un no hay instrumento de voz: valor por defecto, reversible). El brillo de cada parte es el de la prueba cuyo perfil en 6 bandas
+se parece m\'as al de su pista; su ganancia iguala la energ\'ia.
+
+\subsection*{Resultado y brechas}
+Energ\'ia por banda contra el original (dB, relativa al total): sub $-2.9$ ($-3.0$), bajo $-5.2$ ($-4.8$), medio $-7.8$ ($-8.5$),
+agudo $-16.6$ ($-15.9$): las cuatro dentro de 0.7 dB. Armon\'ia (croma) 0.89.
+\begin{itemize}
+  \item El bajo y los sintes piden el \textbf{brillo m\'aximo de \texttt{sinte} (0.98)}: el original es m\'as brillante de lo que el filtro
+        continuo permite (error de perfil aun 6.1 y 4.4 dB). Es el sonido que el original saca con distorsi\'on, descartada por la regla de continuidad.
+  \item El agudo del original (ruido, platillos) solo se aproxima en energ\'ia con hi-hats tonales: el car\'acter no es el mismo.
+  \item Los acordes del analizador tienen poca confianza (0.2--0.9); no se usaron.
+\end{itemize}
+Sin escucha del autor todav\'ia. Nada se export\'o con precisi\'on: solo vista previa \texttt{.sin-precision}.
+
+\subsection*{Sin voz y CUDA (mensaje 154, 2026-12-21T17:51:58Z)}
+La viola se quit\'o: la versi\'on A queda solo con bajo, sintes y bater\'ia (banda media $-8.1$~dB, original $-8.5$). Se prob\'o CUDA
+(RTX 3050, 4~GB): Dettato ya usaba la GPU y Basic Pitch no la necesita; Demucs \texttt{htdemucs\_ft} (modelo afinado) tarda 54~s y
+\textbf{no mejor\'o} lo medido (armon\'ia 0.88 contra 0.89; banda media $-6.8$~dB), as\'i que se mantiene \texttt{htdemucs\_6s}.
+(\texttt{CONCRETE\_VARIANTE=ft} reconstruye con esas pistas.) Lo \'unico mejor que falta, MuScriptor grande, pide el inicio de sesi\'on
+de Hugging Face del autor.
+
+\subsection*{MuScriptor grande con los pesos locales (mensaje 155, 2026-12-21T18:08:13Z)}
+El autor baj\'o a mano \texttt{model.safetensors} (1.366 mil millones de par\'ametros, float32, 5.4~GB). El cargador del paquete lo
+construye en float32 en la GPU y no cabe en 4~GB; \texttt{muscriptor\_gpu.py} lo carga en la CPU, lo pasa a bfloat16 (2.74~GB) y lo
+mueve (pico 3.52~GB). Bajo 32~s, sintes 403~s. Medido contra la pista de cada parte (croma; F1 de notas por cuadro):
+\begin{center}\begin{tabular}{lcc}
+ & bajo (croma) & sintes (croma / F1)\\\hline
+Basic Pitch / dettato & 0.865 & 0.705 / 0.24\\
+Demucs afinado (\texttt{ft}) & 0.848 & 0.720 / 0.25\\
+\textbf{MuScriptor grande} & \textbf{0.875} & \textbf{0.773 / 0.29}
+\end{tabular}\end{center}
+Mejora modesta, la mejor de las tres: queda como \texttt{concrete-a-sinte-mus} (\texttt{CONCRETE\_VARIANTE=mus}). La mezcla sigue igual
+(bandas dentro de 0.7~dB, armon\'ia 0.89). Las F1 son bajas por naturaleza (el \texttt{sinte} tiene otros arm\'onicos que el original).
+\end{document}

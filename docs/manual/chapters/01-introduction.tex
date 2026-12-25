@@ -1,0 +1,29 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Introduction}
+
+musicAudioCreator is a from-scratch way to create electronic music. Its central idea is that a piece of music is not a list of samples but a \emph{continuous function} of time and amplitude, described exactly in a plain text file with the extension \texttt{.nava}. Whenever someone wants to hear or keep the music, the function is \emph{sampled} into a file: the resolution (sample rate and number of bits, or the one-bit rate of DSD) belongs to the file, never to the music. The project calls this a master of ``infinite quality'': the ceiling is the format's, never the program's.
+
+\section{What the Program Does}
+
+The program is a command-line tool called \texttt{nava}. With it a person can:
+
+\begin{itemize}
+  \item read a \texttt{.nava} file and report what it contains (\texttt{nava info});
+  \item make a quick preview as a WAV file (\texttt{nava renderizar -{}-sin-precision}), marked inside the file as not an export;
+  \item export the piece at maximum fidelity as integer or floating-point PCM at any rate (the DXD preset is 32-bit float at 352\,800 Hz) and as native DSD (DSD64, DSD128, DSD256 and any other multiple of 44\,100 Hz) in the DSF container, and optionally also in DSDIFF (\texttt{nava exportar});
+  \item split the slow part of the calculation across several computers and join the results with identical bits (\texttt{nava brava}, \texttt{nava coordinar}, \texttt{nava ayudar}, \texttt{nava verificar}).
+\end{itemize}
+
+\section{Rules That Shape Everything}
+
+\begin{description}
+  \item[Everything continuous.] Every block that makes or shapes sound is defined as a continuous function of time. Sample-by-sample synthesis, discrete filters and fixed-grid noise are not allowed in the definition of the music; discrete values exist only in the exported file.
+  \item[Nothing is destroyed.] There is no clipping, normalization or compression. The program may apply one constant, declared and reversible gain per piece, never above 0 dB.
+  \item[Faithful first, fast second.] Each exported number is the exact value of the function rounded with certainty. Any optimization must give the same bits, one by one; an optimization that changes a single bit is deleted.
+  \item[Native DSD only.] DSD is never made from PCM.
+  \item[No external libraries.] The program uses only the C++ standard library and its own code.
+\end{description}
+
+\section{License and Language}
+
+The project is released under the GNU Affero General Public License, version 3 \parencite{fsf2007}. The program talks to its author in Spanish and its command words are Spanish (for example \texttt{exportar}); this manual is in English, while the other documents in \texttt{docs/} are in Spanish and remain the authoritative record of every decision.

@@ -1,0 +1,197 @@
+// REGISTRO HISTORICO, NO SE COMPILA. Retirado el 2026-12-17 por la revision de calidad audiofila (mensajes 86-88 del autor):
+// el modo opcional --rejilla (opcion 3 del mensaje 81, que el autor no eligio) cambiaba exactitud (7e-9) por velocidad;
+// el autor busca la mayor fidelidad y solo admite el tiempo como limite (mensaje 75; rejilla propia solo sin forma cerrada,
+// mensaje 57). Contiene: la rama OWN-GRID MODE de src/sampler.cc (GridRun, grid_interpolate) y tests/grid_test.cc.
+// Medidas en docs/18 y docs/19. El camino exacto por bit (el de siempre) no cambio.
+
+// ================= src/sampler.cc (extracto) =================
+// Synthesis tones are submitted to the GPU first and finished afterwards: the thread does not wait for one tone's round trip
+// before it prepares the next, and (eval_begin / eval_end) not even before it prepares the next range.
+// A stretch of bits evaluated on the own grid: nodes at step * j bits, node values in `val`, interpolated into the bits at the end.
+struct GridRun { std::size_t i0 = 0, len = 0, margin = 0; double step = 1.0; std::vector<double> ev, bv, val; };
+constexpr int kGridP = 16;          // points of the interpolating polynomial
+constexpr double kGridTheta = 0.9;  // node spacing in radians of the highest frequency of the band: 2 pi band * spacing = theta
+
+// Newton forward-difference interpolation of equispaced nodes y[0..J] (spacing `step` bits) to the bits u = 0 .. len - 1 (the last bit
+// is the last node). Only the bits u in [margin, len - margin) are interpolated, with the kGridP nodes centred around each: equispaced nodes
+// are accurate only in the middle of the stencil (one-sided stencils at the ends of a run lose ~7 orders of magnitude), so the caller
+// evaluates the `margin` bits at each end exactly.
+static void grid_interpolate(const GridRun& g, double* out) {
+    if (g.step == 0.0) { std::copy(g.val.begin(), g.val.end(), out); return; }   // a short stretch evaluated bit by bit
+    const int J = static_cast<int>(g.val.size()) - 1;
+    const int P = kGridP;
+    double inv[kGridP + 1];
+    for (int k = 1; k <= P; ++k) inv[k] = 1.0 / k;
+    double d[kGridP];
+    int cell = -1;
+    for (std::size_t u = g.margin; u + g.margin < g.len; ++u) {
+        int c = std::min(J - 1, static_cast<int>(static_cast<double>(u) / g.step));   // cell [c, c + 1) in node units
+        if (c != cell) {
+            cell = c;
+            const int a = std::clamp(c - P / 2 + 1, 0, J + 1 - P);
+            for (int k = 0; k < P; ++k) d[k] = g.val[static_cast<std::size_t>(a + k)];
+            for (int lvl = 1; lvl < P; ++lvl)                       // d[lvl] becomes the lvl-th forward difference of the stencil
+                for (int k = P - 1; k >= lvl; --k) d[k] = d[k] - d[k - 1];
+        }
+        const int a = std::clamp(c - P / 2 + 1, 0, J + 1 - P);
+        const double t = static_cast<double>(u) / g.step - a;
+        double acc = d[P - 1];
+        for (int k = P - 2; k >= 0; --k) acc = d[k] + acc * (t - k) * inv[k + 1];
+        out[u] = acc;
+    }
+}
+
+    // ... (dentro de eval_begin)
+            } else if (p_->grid && std::floor(kGridTheta * fs / (kTwoPi * band)) >= 2.0) {
+                // ---- OWN-GRID MODE (opt-in, --rejilla). The smooth stretches (window inside one segment of the envelope and clear of every corner
+                // of a modulator) are found by interval arithmetic, not bit by bit; inside each the function already integrated with the
+                // kernel is evaluated only at nodes about 1/(2.2 band) seconds apart and interpolated to the bits. The bits whose window
+                // touches a corner are integrated exactly, as in the reference path.
+                const double m_max = std::floor(kGridTheta * fs / (kTwoPi * band));   // largest node spacing, in bits
+                struct Rg { std::int64_t a, b; };                                     // bits [a, b)
+                std::vector<Rg> clo;
+                for (const Seg& sg : t.segs) {
+                    const std::int64_t a = std::max<std::int64_t>(lo, static_cast<std::int64_t>(std::ceil(sg.p0 + eps + h)));
+                    const std::int64_t b = std::min<std::int64_t>(hi, static_cast<std::int64_t>(std::floor(sg.p1 - eps - h)) + 1);
+                    if (a < b) clo.push_back({a, b});
+                }
+                for (long double sp : t.specials) {   // bits whose window [n - h, n + h] holds a corner within eps are not smooth
+                    const std::int64_t xa = static_cast<std::int64_t>(std::ceil(sp - h - eps));
+                    const std::int64_t xb = static_cast<std::int64_t>(std::floor(sp + h + eps)) + 1;
+                    std::vector<Rg> nxt;
+                    for (const Rg& r : clo) {
+                        if (xb <= r.a || xa >= r.b) { nxt.push_back(r); continue; }
+                        if (r.a < xa) nxt.push_back({r.a, xa});
+                        if (xb < r.b) nxt.push_back({xb, r.b});
+                    }
+                    clo.swap(nxt);
+                }
+                std::vector<char> smooth(nb, 0);
+                for (const Rg& r : clo) std::fill(smooth.begin() + (r.a - lo), smooth.begin() + (r.b - lo), char(1));
+                for (std::int64_t n = lo; n < hi; ++n) {   // the rest, inside the tone: exact integral
+                    if (smooth[static_cast<std::size_t>(n - lo)]) continue;
+                    const long double wl = static_cast<long double>(n) - h, wr = static_cast<long double>(n) + h;
+                    if (wr <= t.pstart || wl >= t.pend) continue;
+                    val[static_cast<std::size_t>(n - lo)] = window_numeric_synth(t, k, n, fs, band);
+                }
+                // the stretch is cut at every change of harmonic count: each piece has its nodes on one side only, where the function is smooth,
+                // and the bits of the change itself are exact; `reach` is a small safety margin (the changing cell is found on a time grid)
+                const std::int64_t reach = 2;
+                const std::size_t E = static_cast<std::size_t>(std::ceil((kGridP / 2) * m_max));   // bits at each end of an interpolated stretch evaluated exactly
+                for (const Rg& r : clo) {
+                    std::size_t jr = 0;
+                    while (jr + 1 < t.segs.size() && t.segs[jr].p1 <= static_cast<long double>(r.a)) ++jr;
+                    const Seg& sg = t.segs[jr];
+                    auto node = [&](long double x, double& evv, double& bvv) {
+                        const double tau = static_cast<double>((x - t.pstart) / fs);
+                        const double gn = t.syn->gain(tau);
+                        const double env = sg.e_left + sg.beta_b * static_cast<double>(x - sg.p0);
+                        evv = env * gn;   // the slope of env * gain is the first-order term of the integral
+                        bvv = sg.beta_b * fs * gn + env * t.syn->gain_slope(tau);
+                    };
+                    auto exact_run = [&](std::int64_t pa, std::int64_t pb) {   // every bit exactly (step == 0: no interpolation)
+                        const std::size_t n_run = static_cast<std::size_t>(pb - pa);
+                        runs.push_back(std::make_unique<GridRun>());
+                        GridRun& e = *runs.back();
+                        e.i0 = static_cast<std::size_t>(pa - lo); e.len = n_run; e.step = 0.0;
+                        e.ev.resize(n_run); e.bv.resize(n_run); e.val.assign(n_run, 0.0);
+                        const long double x0 = static_cast<long double>(pa);
+                        for (std::size_t u = 0; u < n_run; ++u) node(x0 + static_cast<long double>(u), e.ev[u], e.bv[u]);
+                        hs.emplace_back();
+                        t.syn->osc_block_begin(static_cast<double>((x0 - t.pstart) / fs), T, n_run, band, k, T, e.ev.data(), e.bv.data(), e.val.data(), hs.back());
+                    };
+                    auto grid_run = [&](std::int64_t pa, std::int64_t pb) {   // bits [pa, pb), no change of harmonic count inside or near
+                        const std::size_t len = static_cast<std::size_t>(pb - pa);
+                        if (!(static_cast<double>(len - 1) > (kGridP - 2) * m_max && len > 4 * E)) { exact_run(pa, pb); return; }   // short: every bit
+                        const long double xa = static_cast<long double>(pa);
+                        runs.push_back(std::make_unique<GridRun>());
+                        GridRun& g = *runs.back();
+                        g.i0 = static_cast<std::size_t>(pa - lo); g.len = len; g.margin = E;
+                        exact_run(pa, pa + static_cast<std::int64_t>(E));
+                        exact_run(pb - static_cast<std::int64_t>(E), pb);
+                        const std::size_t J = static_cast<std::size_t>(std::ceil(static_cast<double>(len - 1) / m_max));
+                        g.step = static_cast<double>(len - 1) / static_cast<double>(J);
+                        g.ev.resize(J + 1); g.bv.resize(J + 1); g.val.assign(J + 1, 0.0);
+                        for (std::size_t jn = 0; jn <= J; ++jn)
+                            node(xa + static_cast<long double>(g.step) * static_cast<long double>(jn), g.ev[jn], g.bv[jn]);
+                        hs.emplace_back();
+                        t.syn->osc_block_begin(static_cast<double>((xa - t.pstart) / fs), g.step / fs, J + 1, band, k, T, g.ev.data(), g.bv.data(), g.val.data(), hs.back());
+                    };
+                    // walk the run, alternating interpolated stretches and exact ones around every change of harmonic count
+                    std::int64_t cur = r.a;
+                    for (const auto& st : t.steps) {
+                        const std::int64_t x0 = static_cast<std::int64_t>(std::floor(st.first)) - reach, x1 = static_cast<std::int64_t>(std::ceil(st.second)) + reach;
+                        if (x1 <= cur) continue;
+                        if (x0 >= r.b) break;
+                        if (x0 > cur) grid_run(cur, x0);
+                        const std::int64_t e0 = std::max(cur, x0), e1 = std::min(r.b, x1);
+                        if (e1 > e0) exact_run(e0, e1);
+                        cur = std::max(cur, e1);
+                        if (cur >= r.b) break;
+                    }
+                    if (cur < r.b) grid_run(cur, r.b);
+                }
+
+// ================= tests/grid_test.cc =================
+// The own-grid mode (--rejilla) against the exact per-bit evaluation, on the real piece (v3) at DSD128 rate, kernel 3, band 50 kHz.
+// Both use the same definition; the grid mode evaluates the kernel-integrated function at nodes about 1/(2.2 band) apart and interpolates to
+// each bit (16-point polynomial), except where the function is not smooth (corners, and every change of the number of harmonics under the
+// band, which is a step in time while the pitch moves) and in the margins of each interpolated stretch: those bits are exact.
+// Declared tolerance (docs/18): 5e-8 absolute. Measured on 40 windows across the whole piece: 7.1e-9 (-160 dB of the peak, 0.75).
+// Without the exact treatment of the harmonic-count steps the same measure was 4.6e-6 (-104 dB): the reason for it.
+#undef NDEBUG
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include "nava/parser.hh"
+#include "nava/sampler.hh"
+using namespace nava;
+
+#ifndef NAVA_SOURCE_DIR
+#error NAVA_SOURCE_DIR must be defined
+#endif
+
+int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::ifstream in(std::string(NAVA_SOURCE_DIR) + "/examples/lacrimosa/v3-continua.nava", std::ios::binary);
+    assert(in);
+    std::stringstream ss; ss << in.rdbuf();
+    auto doc = parse(ss.str());
+    assert(doc);
+    const std::uint32_t fs = 44100u * 128u;   // DSD128
+    SamplerOptions ref, grid;
+    ref.kernel = grid.kernel = 3;
+    ref.band_hz = grid.band_hz = 50000.0;
+    grid.grid = true;
+    Sampler sr(*doc, fs, ref), sg(*doc, fs, grid);
+    // NAVA_GRID_SCAN=1: the measurement quoted in docs/18 (40 windows of 2^18 bits across the whole piece, about 1.5 minutes in release)
+    const bool scan = std::getenv("NAVA_GRID_SCAN") != nullptr;
+    const std::uint64_t n = scan ? (1u << 18) : (1u << 17);
+    std::vector<double> times{0.31, 3.7, 9.2, 13.3, 18.4, 24.0, 31.0};
+    if (scan) { times.clear(); for (int w = 0; w < 40; ++w) times.push_back(0.2 + w * 0.99); }
+    double worst = 0.0, peak = 0.0;
+    for (double sec : times) {
+        const std::uint64_t first = static_cast<std::uint64_t>(sec * fs);
+        std::vector<double> a(n), b(n), c(n), d(n);
+        sr.eval(first, n, a.data(), b.data());
+        sg.eval(first, n, c.data(), d.data());
+        double pk = 0.0, er = 0.0;
+        for (std::uint64_t i = 0; i < n; ++i) {
+            pk = std::max({pk, std::fabs(a[i]), std::fabs(b[i])});
+            er = std::max({er, std::fabs(a[i] - c[i]), std::fabs(b[i] - d[i])});
+        }
+        std::printf("rejilla: t=%5.2f s  pico %.4f  error maximo %.2e\n", sec, pk, er);
+        worst = std::max(worst, er);
+        peak = std::max(peak, pk);
+    }
+    std::printf("rejilla: error maximo %.2e absoluto (%.1f dB del pico %.4f)\n", worst, 20.0 * std::log10(worst / peak), peak);
+    assert(peak > 0.1);       // the windows did contain music
+    assert(worst < 5e-8);     // the declared tolerance
+    return 0;
+}

@@ -1,0 +1,409 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{El archivo \texttt{.brava} y el mapa de ruta para exportar más rápido sin tocar un bit\\[2pt]\large Mensajes 101 y 102 del autor}
+\author{Claude, para Nerio}
+\date{2026-12-19}
+\begin{document}\maketitle
+
+\section{La pregunta del autor}
+La exportación fiel tarda horas o días: v1 DSD64 tardó 11\,131~s, y un DXD puede llegar a unas 40~h en una sola
+computadora. El autor (mensaje 101) no acepta ninguna fórmula rápida que degrade ``al milímetro''. Propone (mensajes 101--102):
+\begin{itemize}
+\item Un archivo intermedio. El nombre lo eligió él: \textbf{\texttt{.brava}}; el \texttt{.nava} sigue siendo la composición.
+\item Llenarlo poco a poco en una sola computadora, o en pedazos hechos en varias computadoras, incluso de forma comunitaria,
+  y unirlos en el audio escuchable: ``como un pre-renderizado de los shaders''.
+\item Hacer primero el \texttt{.brava}, que es fiel bit por bit sin discusión. Después, las optimizaciones que lleguen
+  matemáticamente al mismo resultado.
+\end{itemize}
+
+\section{Qué es un \texttt{.brava} (análisis)}
+\subsection{Qué guarda: no es PCM ni PDM}
+Guarda el paso \textbf{anterior a los dos}: los valores que la referencia fiel ya certificó, antes de redondear al formato.
+\begin{itemize}
+\item \textbf{PCM}: por cada muestra, el valor exacto en doble-doble de cada canal más su cota de error. Son 5 números de 64 bits.
+\item \textbf{DSD}: por cada bit, la integral exacta que entra al modulador, para cada canal. No son los bits de 1 bit: es lo
+  que el modulador convierte en bits.
+\end{itemize}
+Eso es lo caro, más del 99~\% del tiempo. Lo que queda después es barato (minutos) y se hace en una sola máquina:
+\begin{itemize}
+\item En PCM: el pico de la función continua, la ganancia constante declarada, el dither y el redondeo certificado.
+\item En DSD: el lazo de 1 bit y la búsqueda de su ganancia.
+\end{itemize}
+La analogía del autor con un pre-renderizado es correcta.
+
+\textbf{Por qué no PCM ni PDM como intermedio}:
+\begin{itemize}
+\item Un PCM entero ya redondeado necesita la ganancia, y la ganancia sale del pico de \emph{toda} la pieza. Un pedazo no la conoce.
+\item Un PDM (DSD) no se puede pegar: el modulador tiene memoria, cada bit depende del estado del anterior, y en cada unión
+  habría un salto.
+\item El \texttt{.brava} guarda más precisión que cualquier formato. Por eso de un solo \texttt{.brava} salen muchos formatos.
+\end{itemize}
+
+\subsection{Por qué se puede repartir}
+\begin{itemize}
+\item \textbf{PCM}: cada muestra depende solo de la función, no de las otras muestras. Los momentos se integran intervalo por
+  intervalo (\texttt{ReferenceDsd::moments}), sin importar dónde empieza un bloque. La prueba de partición (un bloque de 8
+  frente a dos de 4) ya daba bits idénticos.
+\item \textbf{DSD}: el lazo no se puede cortar, pero lo que entra en él sí. La integral de cada bit no mira a los vecinos
+  (\texttt{ref.eval(primero, m)}). Se reparte todo lo caro, y el lazo corre al final de corrido, en minutos. \textbf{La meta del
+  autor se cumple también en DSD.}
+\end{itemize}
+
+\subsection{Un \texttt{.brava} por pieza y por tasa}
+\begin{itemize}
+\item Un \texttt{.brava} PCM a 352\,800~Hz sirve para \textbf{todos} los formatos de esa tasa: DXD flotante de 32 bits,
+  enteros de 24 o 32 bits, flotante de 64 bits, con o sin dither. Cada uno sale en minutos.
+\item No sirve para otra tasa: el pasabajos cambia con $f_s/2$.
+\item Nunca sirve para DSD: el DSD jamás sale de un PCM (mensaje 37).
+\item Un \texttt{.brava} DSD64 sirve para el DSF y el DFF de DSD64. También permite probar otro modulador u otra ganancia en
+  minutos, sin recalcular la integral.
+\end{itemize}
+
+\subsection{Tamaños}
+\begin{longtable}{p{5cm}r}
+Formato & Tamaño del \texttt{.brava}\\\hline
+PCM, por cuadro & 40 B\\
+DXD (352\,800 Hz), 6 min & 5,1 GB\\
+44\,100 Hz, 6 min & 0,64 GB\\
+DSD, por bit & 16 B\\
+DSD64, 6 min & 16 GB\\
+DSD128, 6 min & 32 GB\\
+Lacrimosa (40 s), DSD64 & 1,8 GB\\
+\end{longtable}
+
+\subsection{Tiempo con varias computadoras}
+Con $N$ computadoras, el tiempo es aproximadamente $T/N$ más los minutos de la unión y la copia de los archivos:
+\begin{itemize}
+\item El DXD de 40~h con 8 computadoras como la portátil: unas 5~h. Con 40: alrededor de 1~h.
+\item En PCM, las partes se cortan en superbloques de 32 trozos (131\,072 cuadros). Así partir no añade cálculo: cada
+  superbloque ya calculaba sus momentos de $2N$ intervalos de más.
+\item Medido en una pieza corta (2026-12-19, sección~\ref{medido}): las tres partes DSD64 sumaron el mismo tiempo que hacerlo
+  de una vez (60~s frente a 57~s), y la unión tardó 3,3~s.
+\end{itemize}
+
+\subsection{Una amenaza para lo comunitario: las funciones matemáticas del sistema}
+La definición de la función usa \texttt{std::sin}, \texttt{cos}, \texttt{pow} y \texttt{exp2} de la libm de cada Linux
+(\texttt{src/synthesis.cc}, \texttt{src/reference.cc}). Esto es un riesgo por dos razones:
+\begin{itemize}
+\item La glibc no garantiza el mismo último bit entre versiones.
+\item Elige variantes distintas según la CPU, con o sin FMA.
+\end{itemize}
+Dos computadoras distintas podrían dar \texttt{.brava} que difieran en el último bit. La unión lo \emph{detecta} (dos archivos
+con valores distintos en el mismo trozo se rechazan), pero no lo evita. La solución es propia y sin bibliotecas externas:
+funciones correctamente redondeadas, calculadas con el doble-doble del proyecto (\texttt{include/nava/precision.hh}). Es la
+etapa B2.
+
+Antes se mide si esas funciones coinciden con la libm de esta máquina en todos los argumentos de la Lacrimosa:
+\begin{itemize}
+\item Si coinciden, la huella de referencia de v1 DSD64 (\texttt{ee40d52e\ldots}) no cambia.
+\item Si no coinciden, se informa al autor antes de seguir.
+\end{itemize}
+Hasta B2, los \texttt{.brava} de otra computadora solo eran seguros si se hacían con el mismo paquete y la misma glibc.
+\textbf{B2 está hecha (sección~\ref{b2}): no coinciden en todo con la libm, pero los valores certificados sí dan los mismos
+bytes.}
+
+\section{Mapa de ruta}
+\begin{longtable}{p{1cm}p{10.5cm}p{3.5cm}}
+Etapa & Qué & Bits\\\hline
+\textbf{B1} & El formato \texttt{.brava} v1 y estas órdenes:
+  \begin{itemize}
+  \item \texttt{nava brava}: calcula todo, o la parte $k$ de $N$.
+  \item \texttt{nava exportar --brava}: une y termina; lo que falte lo calcula esta máquina.
+  \item \texttt{--guardar-brava}.
+  \item \texttt{nava info} para un \texttt{.brava}.
+  \end{itemize}
+  Además, la conversión automática del \texttt{.trabajo} anterior, para no perder lo ya calculado (v3 DSD64 al 32~\%).
+  \textbf{HECHA el 2026-12-19.} & idénticos (pruebas SHA-256)\\
+\textbf{B2} & Los mismos bytes en cualquier máquina:
+  \begin{itemize}
+  \item funciones matemáticas propias, correctamente redondeadas;
+  \item una huella matemática en la cabecera;
+  \item una prueba contra otra compilación.
+  \end{itemize}
+  \textbf{HECHA el 2026-12-19} (sección~\ref{b2}). & idénticos a los de antes en 6 partes reales\\
+\textbf{O} & La fase 3 de la meta: optimizaciones que dan los mismos bits, cada una con su prueba SHA-256 o se borra:
+  \begin{itemize}
+  \item la convolución rápida, con cota honesta y respaldo a la referencia;
+  \item la precisión a demanda (16 bits solo necesita decidir el escalón);
+  \item un superbloque mayor.
+  \end{itemize}
+  \textbf{HECHA el 2026-12-19} (sección~\ref{etapa-o}): lo que da los mismos bits; las otras dos, rechazadas con su
+  razón. & idénticos, o se borra\\
+\textbf{C} & Lo comunitario:
+  \begin{itemize}
+  \item un coordinador que reparte las partes;
+  \item redundancia: dos voluntarios por parte, con bytes iguales gracias a B2;
+  \item verificación al azar (\texttt{nava verificar});
+  \item el transporte de los archivos;
+  \item un paquete para personas no técnicas.
+  \end{itemize}
+  \textbf{HECHA el 2026-12-19} (sección~\ref{etapa-c}). & idénticos (SHA-256 del audio)\\
+\end{longtable}
+Cada etapa se presenta al autor antes de empezarla (mensaje 74); el autor ordenó después ``Terminar todas las etapas''
+(\texttt{/goal}, 2026-12-19), y las tres se hicieron seguidas. El orden lo pidió el autor: el \texttt{.brava} primero, después
+las optimizaciones; lo comunitario ``sería perfecto''. El orden de B2, O y C se puede cambiar.
+
+\section{El formato \texttt{.brava} v1 (\texttt{include/nava/brava.hh}, \texttt{src/brava.cc})}
+Usa orden de bytes little endian.
+\begin{longtable}{p{3.2cm}p{11.8cm}}
+Bytes & Contenido\\\hline
+0--7 & \texttt{BRAVA1} y dos ceros\\
+8--11 & versión del formato (1)\\
+12--15 & tipo: 1 = DSD (2 columnas: izquierda, derecha); 2 = PCM fiel (5 columnas: izquierda alta y baja, derecha alta y baja, cota)\\
+16--23 & columnas; tasa en Hz\\
+24--31 & valores por canal de la pieza entera (cuadros PCM o bits DSD)\\
+32--39 & tamaño del trozo (4096 valores)\\
+40--55 & el rango de trozos $[a, b)$ que cubre este archivo (la pieza entera: $a=0$, $b$ = todos)\\
+56--119 & la \textbf{clave}: SHA-256 de la versión de la definición, la tasa, el núcleo DSD y el texto del \texttt{.nava}. Es la
+  misma clave que el \texttt{.trabajo} anterior\\
+120--183 & SHA-256 del \texttt{.nava} (para la persona)\\
+184--215 & programa (\texttt{nava 0.1.0}); 216--239 fecha de creación ISO 8601 UTC\\
+240 & 1 si lo hizo \texttt{nava brava} (se conserva después de exportar); 244--247 el núcleo B-spline del DSD (0 = no anotado); 248--263 las matemáticas con que se calculó (\texttt{fm-1}; vacío = antes de B2)\\
+512 \ldots & un byte por trozo del rango: 1 = terminado. Se escribe solo después de que los datos están en el disco
+  (\texttt{fdatasync})\\
+luego & el SHA-256 de los bytes de cada trozo (32 B por trozo)\\
+datos (alineados a 4096) & trozo $c$: las columnas de 4096 doubles, el mismo diseño que el \texttt{.trabajo} anterior. El
+  archivo se crea disperso: los huecos no ocupan disco\\
+\end{longtable}
+
+\textbf{Reglas de la unión} (\texttt{Values::open} en \texttt{src/export.cc}):
+\begin{itemize}
+\item Cada \texttt{.brava} de entrada debe tener la misma clave, tipo, tasa y tamaño que la exportación pedida. Si no, se
+  rechaza y se dice qué contiene.
+\item Cada trozo terminado se vuelve a leer y se compara con su SHA-256 antes de usarlo. Un archivo dañado o alterado se
+  rechaza y se nombra.
+\item Un trozo que está en dos archivos debe tener los bytes idénticos (el mismo SHA-256). Si no, se rechazan los dos y se
+  nombran: uno de los dos está mal, y no se adivina cuál.
+\item Lo que no está en ningún archivo lo calcula esta máquina en su propio \texttt{.brava}, que es reanudable.
+\item Un \texttt{.trabajo} anterior con la misma clave se importa una vez, copiado bit por bit, y después se borra.
+\end{itemize}
+
+\section{Uso}
+\begin{verbatim}
+# en cada computadora (la misma orden, otra parte):
+nava brava pieza.nava -o pieza --dxd --parte 1/4      -> pieza.pcm-352800.parte-1-de-4.brava
+nava brava pieza.nava -o pieza --dxd --parte 2/4      ...
+# en una, con todas las partes copiadas a su carpeta:
+nava exportar pieza.nava -o pieza --dxd --pcm 24@352800 \
+     --brava pieza.pcm-352800.parte-*-de-4.brava
+# en una sola computadora, poco a poco (se interrumpe y se reanuda):
+nava brava pieza.nava -o pieza --dsd 64               -> pieza.dsd64.brava (se conserva)
+nava exportar pieza.nava -o pieza --dsd 64 --dff      (usa pieza.dsd64.brava: minutos)
+nava info pieza.dsd64.brava                           (que contiene; verifica cada trozo)
+\end{verbatim}
+
+\section{Pruebas (\texttt{tests/brava\_test.cc}, en \texttt{ninja check})}
+\begin{enumerate}
+\item Las partes $k/N$ cubren la pieza entera, en orden y sin solaparse.
+\item DSD64: se calculan las partes 1 y 2 de 3; la parte 2 se interrumpe (3 trozos sin terminar y basura escrita) y se reanuda.
+  Después, la exportación las une y calcula la parte 3. El DSF es idéntico (SHA-256) al de hacerlo todo de una vez, y al que sale
+  del \texttt{.brava} entero sin calcular nada. Cada trozo de las partes tiene el mismo SHA-256 que el del \texttt{.brava}
+  entero.
+\item Se rechazan y se nombran: un trozo dañado, dos archivos con valores distintos en el mismo trozo, y un \texttt{.brava} de
+  otra pieza.
+\item Un \texttt{.trabajo} anterior: 5 trozos importados bit por bit, y el mismo DSF.
+\item PCM a 48~kHz: partes cortadas en trozos sueltos, unidas, dan el mismo WAV. Un solo \texttt{.brava} da 16 bits, 24 bits y
+  f32 idénticos a las exportaciones directas.
+\end{enumerate}
+La prueba de reanudación de \texttt{tests/dsd\_test.cc} se adaptó a la nueva disposición.
+
+\section{Medido con la orden real (2026-12-19)}\label{medido}
+Una pieza corta de dos tonos (0,6~s) en \texttt{build/prueba\_cli}, ya borrada:
+\begin{itemize}
+\item La exportación directa de DSD64 y PCM 16@44\,100 tardó 139~s.
+\item Tres partes con \texttt{nava brava --parte}: en DSD64, 17, 21 y 22~s (el mismo total que de una vez).
+\item En PCM, las partes 1 y 2 quedaron \textbf{vacías}, y el programa lo dice. La pieza tiene 18 trozos, menos que un
+  superbloque de 32, así que todo cae en la parte 3. Una pieza de 6 minutos a 44,1~kHz tiene unos 121 superbloques.
+\item \texttt{nava exportar \ldots --brava} unió y terminó en 3,3~s. El DSF y el WAV de 16 bits tienen el \textbf{mismo SHA-256}
+  que los directos (\texttt{38ddf2f8\ldots} y \texttt{aa8d8bdf\ldots}).
+\end{itemize}
+La comprobación larga con la música real queda pendiente, solo con permiso del autor: v1 DSD64 calculada en dos partes y unida
+debe dar \texttt{ee40d52e\ldots} (unas 3~h en la portátil).
+
+\section{Etapa B2: los mismos bytes en cualquier computadora (2026-12-19)}\label{b2}
+\textbf{Qué se hizo.} \texttt{include/nava/fmath.hh} y \texttt{src/fmath.cc} (espacio \texttt{nava::fm}): \texttt{sin},
+\texttt{cos}, \texttt{sincos}, \texttt{exp}, \texttt{exp2}, \texttt{log}, \texttt{log10}, \texttt{pow}, \texttt{hypot}, y sus
+versiones en \texttt{long double} y doble-doble. Usan solo las operaciones básicas de IEEE~754 ($+$, $-$, $\times$, $\div$,
+$\sqrt{}$), que dan el mismo resultado en toda CPU porque el proyecto compila con \texttt{-ffp-contract=off}. El resultado se
+calcula en doble-doble y se redondea al más cercano:
+\begin{itemize}
+\item Hay un camino rápido: tablas, una serie corta y la prueba de Ziv (si el error posible no permite decidir el redondeo).
+\item Si la prueba de Ziv no decide, se usa el camino lento en doble-doble, que siempre decide.
+\end{itemize}
+Todo el núcleo usa estas funciones; la libm queda solo en el render antiguo (\texttt{render.cc}) y en el adaptador de C. Una
+prueba guardiana en \texttt{tests/fmath\_test.cc} falla si alguien vuelve a escribir \texttt{std::sin} o similares en
+\texttt{src/}. Cada \texttt{.brava} anota con qué matemáticas se hizo (\texttt{fm-1}, cabecera 248).
+
+\textbf{Correctamente redondeadas, medido.} Se compararon contra el oráculo de 256 bits del proyecto (\texttt{BigFixed}):
+\texttt{sin}/\texttt{cos} 1\,900 argumentos, \texttt{exp}/\texttt{exp2}/\texttt{log}/\texttt{log10} 1\,000 cada una y
+\texttt{pow} 300, todas exactas. La libm de esta máquina \textbf{no} lo es siempre: \texttt{sin} falla 1 de 1\,900,
+\texttt{exp} 1 de 1\,000, \texttt{exp2} 2 de 1\,000 y \texttt{log10} 30 de 1\,000 (por un ulp).
+
+\textbf{¿Cambian los valores? No, medido.}
+\begin{itemize}
+\item El diseño del lazo DSD (en \texttt{double} y en \texttt{long double}, DSD64 a DSD512) y las ganancias de $-60$ a
+  $0$~dB son idénticos bit a bit a los de antes de B2.
+\item Seis partes reales se calcularon con el programa de antes y con el de después y se compararon byte a byte
+  (\texttt{build/comparar\_b2}): v1 DSD64 partes 50, 250 y 400 de 500; v3 DSD64 partes 700 y 1900 de 3000; v1 PCM 44,1~kHz
+  parte 5 de 14. \textbf{Las seis, IGUALES.}
+\end{itemize}
+La razón: un valor certificado es el \texttt{double} más cercano al valor exacto, con una cota que lo garantiza. Una diferencia
+de un ulp en un seno intermedio cambia el doble-doble muy por debajo de esa cota, así que el redondeo certificado no cambia.
+Por eso la huella \texttt{ee40d52e\ldots} de v1 DSD64 debe seguir igual. Comprobarlo entero cuesta unas 3~h y queda para cuando
+el autor lo permita.
+
+\textbf{Otra compilación.} El mismo cálculo con otro compilador (clang~23, además de GCC~16) y otra optimización da los mismos
+bytes; ver sección~\ref{otra-compilacion}.
+
+\section{Etapa O: más rápido con los mismos bits (2026-12-19)}\label{etapa-o}
+\textbf{La regla} (mensaje 90): se admite solo lo que hace \emph{las mismas operaciones IEEE en el mismo orden}. Así el
+resultado es el mismo número, no solo un número parecido. Cada cambio se comprobó byte a byte contra el programa de antes
+de O, sobre partes reales.
+
+\textbf{Lo que se hizo}
+\begin{enumerate}
+\item \textbf{O1, doble-doble en línea} (\texttt{include/nava/precision.hh}). Las operaciones $+$, $-$, $\times$, $\div$ y
+  $<$ pasan al encabezado para que el compilador las meta en el bucle. El producto exacto usa la partición de Dekker en vez
+  de \texttt{fma}. Su error es \emph{exactamente} el mismo que \texttt{fma(a,b,-p)} mientras no haya desbordamiento ni
+  subdesbordamiento, que no ocurre con amplitudes de audio. Además ya no depende de que la CPU tenga FMA.
+\item \textbf{O2, constantes por intervalo} (\texttt{src/reference.cc}). Hay cosas que no dependen del punto dentro del
+  intervalo de un bit: el inicio del tono, la fase de cada armónico (un módulo de 128 bits, una conversión y una división
+  doble-doble por armónico) y los binomiales y el factorial del B-spline. Antes se recalculaban en cada punto de Gauss;
+  ahora se calculan una vez, con la misma expresión. Es lo que más ganó en v1, que tiene muchos armónicos.
+\item \textbf{O3, PCM}:
+  \begin{itemize}
+  \item La combinación final se hace de cuatro muestras a la vez (\texttt{src/reference\_pcm.cc}, vectores de GCC, AVX2 si la
+    CPU lo tiene y SSE2 si no, sin FMA). Cada carril es una muestra con sus propios acumuladores y el orden del código
+    escalar. Un intervalo sin sonido deja su carril intacto (selección), así que ni el signo de un cero puede cambiar.
+  \item El superbloque PCM pasó de 32 a 64 trozos. Cada grupo paga los momentos de $2N$ intervalos de margen, ahora la mitad
+    de veces. Los momentos son por intervalo, así que los valores no cambian. Las partes se siguen cortando cada 32 trozos,
+    así que \texttt{--parte K/N} cubre lo mismo que antes.
+  \end{itemize}
+\end{enumerate}
+
+\textbf{Medido} (\texttt{build/comparar\_o/muestras.log}; misma parte con el programa de antes de O y con el de después,
+uno tras otro, en esta portátil, todos los hilos):
+\begin{center}
+\begin{tabular}{lrrrl}
+Parte & antes & después & veces & bytes\\\hline
+v1 DSD64, 250 de 500 & 9,5~s & 0,76~s & 12,6 & IGUALES\\
+v3 DSD64, 700 de 3000 & 81,9~s & 22,4~s & 3,7 & IGUALES\\
+v1 PCM 44,1~kHz, 5 de 14 & 497~s & 260~s & 1,9 & IGUALES\\
+v3 PCM 44,1~kHz, 9 de 30$^{*}$ & 1\,338~s & 891~s & 1,5 & IGUALES\\
+\end{tabular}
+\end{center}
+$^{*}$~Medida con otras pruebas en marcha (compilaciones y \texttt{ninja check}): cuentan los bytes, no la razón.
+Los tiempos de esta portátil varían hasta un 30~\% (\texttt{CLAUDE.md}); las razones son orientativas, pero los bytes iguales
+son exactos.
+
+\textbf{Lo rechazado, con su razón}
+\begin{itemize}
+\item \textbf{Convolución rápida (FFT) para el PCM.} Suma en otro orden, así que el doble-doble intermedio cambia en los
+  últimos bits. Si el valor está certificado, el redondeo es el mismo. Pero hay valores que no se pueden certificar: colas
+  por debajo de unos $-166$~dBFS en f64, y ceros exactos del DSD. En esos se guarda el doble-doble tal cual, y esos bytes
+  cambiarían. Además dejaría de unir con los \texttt{.brava} ya hechos. Se rechaza por el mensaje 90.
+\item \textbf{Precisión a demanda} (para 16 bits basta con decidir el escalón). El \texttt{.brava} guarda el valor certificado,
+  que sirve para todos los formatos de su tasa. Calcular menos precisión por formato rompería esa propiedad y daría otros
+  bytes en el \texttt{.brava}. Se rechaza.
+\end{itemize}
+
+\section{Otra compilación, los mismos bytes}\label{otra-compilacion}
+El mismo código compilado con \textbf{clang~23} (\texttt{build/clang}) y con \textbf{GCC~16} (\texttt{build/o}), los dos con
+\texttt{-O3} y \texttt{-ffp-contract=off}, dio exactamente los mismos bytes en estas tres pruebas (\texttt{build/comparar\_clang}):
+\begin{itemize}
+\item v1 DSD64, parte 250 de 500, igual además a la del programa de antes de O y de B2;
+\item v3 DSD64, parte 700 de 3000;
+\item una pieza corta entera en PCM a 96~kHz, que pasa por la combinación de cuatro carriles y por la escalar.
+\end{itemize}
+\texttt{ninja check} pasa en \emph{release} y en \emph{debug} (\texttt{-O0}): las pruebas comparan SHA-256 de exportaciones
+completas.
+
+Para compilar con clang hicieron falta dos ajustes, ninguno de los cuales cambia la aritmética:
+\begin{itemize}
+\item Los vectores de 256 bits se pasan por referencia (clang no deja pasarlos por valor fuera de un objetivo AVX).
+\item La función clonada por objetivo asigna los dos campos del doble-doble sin llamar a su constructor, por un fallo de clang
+  con \texttt{target\_clones}.
+\end{itemize}
+
+\section{Etapa C: calcular entre muchas computadoras (2026-12-19)}\label{etapa-c}
+\texttt{include/nava/comunidad.hh}, \texttt{src/comunidad.cc}, órdenes en \texttt{tools/nava/main.cc}, prueba en
+\texttt{tests/comunidad\_test.cc}. Usa sockets POSIX escritos aquí, sin bibliotecas.
+\begin{description}
+\item[\texttt{nava coordinar pieza.nava -o base \textrm{salidas} --partes N [--copias C] [--verificar P] [--puerto 7737]}]
+  Corta cada salida en $N$ partes y espera a los ayudantes. Al terminar, se reemplaza a sí mismo por
+  \texttt{nava exportar \ldots --brava \textrm{partes aceptadas}} y exporta el audio. Es reanudable: una parte ya aceptada
+  (completa, de esta identidad y rango, y verificada) no se vuelve a repartir.
+\item[\texttt{nava ayudar DIRECCION[:PUERTO]}] Pide una parte, la calcula (reanudable, en
+  \texttt{\textasciitilde/.cache/nava-ayuda}), la entrega y pide otra. Termina cuando el coordinador dice FIN. Si el coordinador
+  deja de responder después de haberle entregado algo, entiende que terminó.
+\item[\texttt{nava verificar pieza.nava A.brava\ldots\ [--muestra P]}] Recalcula aquí el P~\% de los trozos, elegidos al azar, y
+  compara los bytes. Antes comprueba la clave y los SHA-256.
+\end{description}
+\textbf{El protocolo} son unas líneas de texto y bytes:
+\begin{itemize}
+\item \texttt{PEDIR nombre}. La respuesta es \texttt{TRABAJO id dsd|pcm valor núcleo K N tamaño} seguido del texto
+  \texttt{.nava}, o \texttt{ESPERA s}, o \texttt{FIN}.
+\item \texttt{ENTREGA id nombre bytes} seguido del archivo. La respuesta es \texttt{ACEPTADO} o \texttt{RECHAZADO razón}.
+\end{itemize}
+\textbf{No se confía en nada recibido.}
+\begin{itemize}
+\item El tamaño de cada entrega lo fija el coordinador (el de un \texttt{.brava} completo de esa parte).
+\item Cada archivo se comprueba entero: identidad, rango, completo y el SHA-256 de cada trozo.
+\item Los nombres se limpian; el \texttt{.nava} que recibe el ayudante tiene un límite de 64~MB.
+\end{itemize}
+\textbf{Aceptación.} Una parte se acepta cuando \texttt{--copias} ayudantes \emph{distintos} entregaron copias con la misma tabla de
+SHA-256, es decir, los mismos bytes. B2 hace que las computadoras honestas coincidan, así que una discrepancia es una copia
+dañada o falsa. Con \texttt{--verificar P}, además, se recalcula el P~\% de la copia ganadora; si falla, esas copias se descartan
+y la parte se vuelve a pedir. Las partes se reparten primero a las que más copias necesitan. Un ayudante libre recibe una
+copia de más de una parte en curso, para que un ayudante lento no retrase el final. El coordinador espera, como máximo
+2~min, a que vuelvan los que tienen trabajo pendiente.
+
+\textbf{Probado.}
+\begin{itemize}
+\item \texttt{comunidad\_test} (en \texttt{ninja check}): un coordinador y tres ayudantes en esta máquina. Uno es tramposo:
+  cambia un valor y recalcula su SHA-256, para que su copia parezca coherente. Hay dos salidas (DSD64 y PCM 48~kHz), 3 partes
+  cada una, \texttt{--copias 2} y verificación del 25~\%.
+  \begin{itemize}
+  \item Las 6 partes se aceptan. Las copias del tramposo no coinciden con las honestas y nunca entran salvo donde su parte era
+    válida: el tramposo solo altera el primer trozo, y una parte PCM vacía no tiene trozos.
+  \item El DSF y el WAV de 24 bits hechos con las partes aceptadas tienen el mismo SHA-256 que la exportación directa.
+  \item \texttt{brava\_spot\_check} encuentra el trozo alterado en una copia falsa.
+  \end{itemize}
+\item Con las órdenes reales (\texttt{nava coordinar}, dos y tres \texttt{nava ayudar} en otros procesos, una pieza de 0,03~s):
+  el DSF y el WAV que exportó el coordinador son byte a byte iguales a \texttt{nava exportar} directo, y
+  \texttt{nava verificar --muestra 100} dice BIEN.
+\end{itemize}
+\textbf{El paquete.} \texttt{tools/empaquetar.py} añade \texttt{prestar.sh}: si no se le da la dirección, la pide en español
+sencillo, y funciona sin instalar. También añade la sección ``CALCULAR ENTRE VARIAS COMPUTADORAS'' del \texttt{LEEME.txt}.
+Se probó el paquete final (\texttt{dist/nava-0.1.0-linux-x86\_64.tar.zst}, 1,4~MB):
+\begin{itemize}
+\item Se descomprimió y el coordinador se ejecutó desde su \texttt{bin/nava}.
+\item \texttt{prestar.sh} corrió en un entorno aislado (bwrap): carpeta personal vacía, sin nada instalado y el paquete en
+  solo lectura. Pidió la dirección, ayudó y terminó al recibir FIN.
+\item El DSF y el WAV que exportó el coordinador son byte a byte iguales a la exportación directa.
+\end{itemize}
+
+\textbf{Límites declarados.}
+\begin{itemize}
+\item La conexión no está cifrada. No lleva secretos, pero la pieza no es privada mientras se coordina: cualquiera que conozca la
+  dirección puede pedir partes.
+\item Para ayuda de fuera de casa hay que abrir el puerto en el router. No hay servidor central ni descubrimiento automático:
+  eso necesitaría un servicio en internet, y el autor no lo ha pedido.
+\item El 1-bit del DSD sigue en una sola máquina: dura minutos y no se puede cortar.
+\end{itemize}
+
+\section{Decisiones (registradas en \texttt{docs/19})}
+\begin{itemize}
+\item El nombre \texttt{.brava} y el orden de las etapas (el \texttt{.brava} primero, después las optimizaciones de mismos
+  bits): los decidió el autor (mensaje 102).
+\item Que el contenido sean los valores certificados, y no PCM ni PDM: lo decidió Claude, por las razones de la sección 2.
+  Es reversible.
+\item Las partes PCM se cortan en superbloques, y las de DSD en trozos. Por omisión, \texttt{nava exportar} borra su
+  \texttt{.brava} al terminar; \texttt{nava brava} y \texttt{--guardar-brava} lo conservan. Lo decidió Claude y es reversible.
+\end{itemize}
+\end{document}

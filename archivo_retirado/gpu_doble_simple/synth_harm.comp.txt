@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#version 450
+// Inner loop of the additive synthesis (src/synthesis.cc, SynthTone::osc_block) in DOUBLE-SINGLE arithmetic:
+// every number is a pair (hi, lo) of fp32 with value hi + lo (about 44 bits), written here from scratch (error-free
+// transformations; every operation is `precise`, so the compiler may not fuse or reassociate them).
+// One invocation = one output instant ("record"): it sums, over the copies of the unison and the harmonics,
+//   Im( ( pa_n e + dp_n le + qa_n b + dq_n lb ) * z^n ),   z = z1 recurrence (z *= z1)
+// with coefficients that follow the quadratic model of its interval (pa + p1 lam + p2 lam^2; the q term is linear).
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer RecF { float rf[]; };   // per record: e, le, l2e, b, lb (hi,lo each), then per copy z1 (re,im: hi,lo each)
+layout(std430, set = 0, binding = 1) readonly buffer RecI { uint ri[]; };    // per record: job, then per copy the number of harmonics
+layout(std430, set = 0, binding = 2) readonly buffer Jobs { uint jobs[]; };  // per job: table offset (floats), stride, use_q
+layout(std430, set = 0, binding = 3) readonly buffer Tab { vec4 tab[]; };    // per job: pa, p1, p2, qa, dq; each stride*U entries of (re_hi, re_lo, im_hi, im_lo): one 128-bit load per entry
+layout(std430, set = 0, binding = 4) writeonly buffer Out { float outv[]; }; // per record: total (hi, lo)
+layout(push_constant) uniform P { uint count; uint copies; uint parts; uint fast; } pc;
+
+vec2 two_sum(float a, float b) { precise float s = a + b; precise float bb = s - a; precise float e = (a - (s - bb)) + (b - bb); return vec2(s, e); }
+vec2 quick_two_sum(float a, float b) { precise float s = a + b; precise float e = b - (s - a); return vec2(s, e); }
+vec2 ds_add(vec2 a, vec2 b) {
+    vec2 s = two_sum(a.x, b.x);
+    vec2 t = two_sum(a.y, b.y);
+    precise float u = s.y + t.x;
+    s = quick_two_sum(s.x, u);
+    precise float v = s.y + t.y;
+    return quick_two_sum(s.x, v);
+}
+vec2 ds_neg(vec2 a) { return vec2(-a.x, -a.y); }
+// exact product of two floats as (p, e): p = fl(a b), e = a b - p, with one fma (exact on every Vulkan device that has fma)
+vec2 two_prod(float a, float b) {
+    precise float p = a * b;
+    precise float e = fma(a, b, -p);
+    return vec2(p, e);
+}
+vec2 ds_mul(vec2 a, vec2 b) {
+    vec2 pe = two_prod(a.x, b.x);
+    precise float c1 = a.x * b.y;
+    precise float c2 = a.y * b.x;
+    precise float c = c1 + c2;
+    precise float e = pe.y + c;
+    return vec2(pe.x, e);   // not renormalised: an add that consumes the raw product could be fused by the driver
+}
+
+// ds * float (the float is exact in its own right: the product keeps ds precision of the ds operand)
+vec2 ds_mulf(vec2 a, float b) {
+    vec2 pe = two_prod(a.x, b);
+    precise float c = a.y * b;
+    precise float e = pe.y + c;
+    return vec2(pe.x, e);
+}
+
+// Fused accumulators: acc = (hi, lo) where hi is kept exact by two_sum and lo is an UNNORMALISED fp32 accumulator of every error
+// term (the product's rounding error, the cross terms, the sum's rounding error). Value = hi + lo. Over the few terms added before
+// acc_norm the rounding of lo is ~ N eps^2 of the largest term: absolute accuracy of double-single, with about half the operations of
+// chaining ds_mul and ds_add.
+void acc_start_prod(out vec2 acc, vec2 a, vec2 b) {
+    precise float p = a.x * b.x;
+    precise float pe = fma(a.x, b.x, -p);
+    precise float cross = fma(a.x, b.y, a.y * b.x);
+    precise float lo = pe + cross;
+    acc = vec2(p, lo);
+}
+void acc_add_prod(inout vec2 acc, vec2 a, vec2 b) {
+    precise float p = a.x * b.x;
+    precise float pe = fma(a.x, b.x, -p);
+    precise float cross = fma(a.x, b.y, a.y * b.x);
+    precise float s = acc.x + p;
+    precise float bb = s - acc.x;
+    precise float se = (acc.x - (s - bb)) + (p - bb);
+    precise float lo = acc.y + ((se + pe) + cross);
+    acc = vec2(s, lo);
+}
+void acc_add_prodf(inout vec2 acc, vec2 a, float b) {
+    precise float p = a.x * b;
+    precise float pe = fma(a.x, b, -p);
+    precise float cross = a.y * b;
+    precise float s = acc.x + p;
+    precise float bb = s - acc.x;
+    precise float se = (acc.x - (s - bb)) + (p - bb);
+    precise float lo = acc.y + ((se + pe) + cross);
+    acc = vec2(s, lo);
+}
+void acc_add_f(inout vec2 acc, float x) {
+    precise float s = acc.x + x;
+    precise float bb = s - acc.x;
+    precise float se = (acc.x - (s - bb)) + (x - bb);
+    precise float lo = acc.y + se;
+    acc = vec2(s, lo);
+}
+vec2 acc_norm(vec2 acc) { return quick_two_sum(acc.x, acc.y); }
+
+// complex ds product c = a * b
+void cmul(vec2 ar, vec2 ai, vec2 br, vec2 bi, out vec2 cr, out vec2 ci) {
+    vec2 t;
+    acc_start_prod(t, ar, br);
+    acc_add_prod(t, ds_neg(ai), bi);
+    vec2 re = acc_norm(t);
+    acc_start_prod(t, ar, bi);
+    acc_add_prod(t, ai, br);
+    ci = acc_norm(t);
+    cr = re;
+}
+
+void main() {
+    // parts invocations share one record: each sums a slice of the harmonics (raises occupancy and cuts latency)
+    uint gid = gl_GlobalInvocationID.x;
+    uint r = gid / pc.parts;
+    uint part = gid % pc.parts;
+    if (r >= pc.count) return;
+    uint U = pc.copies;
+    uint fbase = r * (10u + 4u * U);
+    uint ibase = r * (1u + U);
+    vec2 e  = vec2(rf[fbase + 0u], rf[fbase + 1u]);
+    vec2 le = vec2(rf[fbase + 2u], rf[fbase + 3u]);
+    vec2 l2e = vec2(rf[fbase + 4u], rf[fbase + 5u]);
+    vec2 b  = vec2(rf[fbase + 6u], rf[fbase + 7u]);
+    vec2 lb = vec2(rf[fbase + 8u], rf[fbase + 9u]);
+    uint job = ri[ibase];
+    uint toff = jobs[3u * job];
+    uint stride = jobs[3u * job + 1u];
+    bool use_q = jobs[3u * job + 2u] != 0u;
+    uint blk = stride * U;                 // vec4 entries per table block
+    vec2 total = vec2(0.0);
+    for (uint c = 0u; c < U; ++c) {
+        uint nl = ri[ibase + 1u + c];
+        uint zb = fbase + 10u + 4u * c;
+        vec2 z1r = vec2(rf[zb + 0u], rf[zb + 1u]);
+        vec2 z1i = vec2(rf[zb + 2u], rf[zb + 3u]);
+        // this invocation's harmonics: n_lo .. n_hi
+        uint n_lo = 1u + (nl * part) / pc.parts;
+        uint n_hi = (nl * (part + 1u)) / pc.parts;
+        // z starts at z1^n_lo (binary powering in double-single)
+        vec2 zr = vec2(1.0, 0.0), zi = vec2(0.0);
+        {
+            vec2 br = z1r, bi = z1i;
+            for (uint m = n_lo; m != 0u; m >>= 1) {
+                if ((m & 1u) != 0u) {
+                    vec2 tr, ti;
+                    cmul(zr, zi, br, bi, tr, ti);
+                    zr = tr; zi = ti;
+                }
+                vec2 sr, si;
+                cmul(br, bi, br, bi, sr, si);
+                br = sr; bi = si;
+            }
+        }
+        vec2 part_sum = vec2(0.0);   // accumulator (hi, lo), see acc_*
+        uint row = (toff >> 2) + c * stride;   // toff is a multiple of 4 floats
+        if (pc.fast != 0u) {
+            // FAST tier (formats whose own floor is far above fp32: DSD64). Groups of four harmonics: inside a group the interpolated
+            // coefficient, the recurrence and the sum run in plain fp32 starting from the double-single z (so an error cannot grow past
+            // four steps, ~ -132 dB worst case, typically below -140 dB); between groups z advances by z1^4 in double-single and the
+            // group sums are accumulated exactly (acc_add_f). The ds path below stays the reference.
+            vec2 q1r, q1i, q4r, q4i;
+            cmul(z1r, z1i, z1r, z1i, q1r, q1i);
+            cmul(q1r, q1i, q1r, q1i, q4r, q4i);
+            const float wr = z1r.x, wi = z1i.x;
+            uint n = n_lo;
+            while (n <= n_hi) {
+                uint cnt = min(4u, n_hi - n + 1u);
+                float ar = zr.x, ai = zi.x, gs = 0.0;
+                for (uint k = 0u; k < cnt; ++k) {
+                    uint o = row + n + k;
+                    vec4 t0 = tab[o], t1 = tab[o + blk], t2 = tab[o + 2u * blk];
+                    float cr = t0.x * e.x + t1.x * le.x + t2.x * l2e.x;
+                    float ci = t0.z * e.x + t1.z * le.x + t2.z * l2e.x;
+                    if (use_q) {   // the slope term, also in fp32 (checked against the CPU in tests/gpu_test.cc)
+                        vec4 t3 = tab[o + 3u * blk], t4 = tab[o + 4u * blk];
+                        cr += t3.x * b.x + t4.x * lb.x;
+                        ci += t3.z * b.x + t4.z * lb.x;
+                    }
+                    gs = fma(ai, cr, fma(ar, ci, gs));
+                    float tr = fma(ar, wr, -(ai * wi));
+                    ai = fma(ar, wi, ai * wr);
+                    ar = tr;
+                }
+                acc_add_f(part_sum, gs);
+                if (cnt == 4u) {
+                    vec2 nzr, nzi;
+                    cmul(zr, zi, q4r, q4i, nzr, nzi);
+                    zr = nzr; zi = nzi;
+                }
+                n += cnt;
+            }
+            total = ds_add(total, acc_norm(part_sum));
+            continue;
+        }
+        for (uint n = n_lo; n <= n_hi; ++n) {
+            uint o = row + n;
+            vec4 t0 = tab[o], t1 = tab[o + blk], t2 = tab[o + 2u * blk];
+            vec2 par = t0.xy, pai = t0.zw, d1r = t1.xy, d1i = t1.zw, d2r = t2.xy, d2i = t2.zw;
+            vec2 accr, acci;
+            acc_start_prod(accr, par, e); acc_add_prod(accr, d1r, le); acc_add_prod(accr, d2r, l2e);
+            acc_start_prod(acci, pai, e); acc_add_prod(acci, d1i, le); acc_add_prod(acci, d2i, l2e);
+            if (use_q) {
+                vec4 t3 = tab[o + 3u * blk], t4 = tab[o + 4u * blk];
+                vec2 qar = t3.xy, qai = t3.zw, dqr = t4.xy, dqi = t4.zw;
+                acc_add_prod(accr, qar, b); acc_add_prod(accr, dqr, lb);
+                acc_add_prod(acci, qai, b); acc_add_prod(acci, dqi, lb);
+            }
+            vec2 cr = acc_norm(accr), ci = acc_norm(acci);
+            // coef.real * z.imag + coef.imag * z.real
+            acc_add_prod(part_sum, cr, zi);
+            acc_add_prod(part_sum, ci, zr);
+            // z *= z1
+            vec2 nzr, nzi;
+            cmul(zr, zi, z1r, z1i, nzr, nzi);
+            zr = nzr; zi = nzi;
+        }
+        total = ds_add(total, acc_norm(part_sum));
+    }
+    outv[2u * gid] = total.x;
+    outv[2u * gid + 1u] = total.y;
+}

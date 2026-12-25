@@ -1,0 +1,235 @@
+// REGISTRO HISTORICO, NO SE COMPILA. Retirado el 2026-12-17 por el mensaje 69 del autor:
+// todo calculo por muestras queda erradicado (docs/11, prueba de concepcion).
+// Era el motor con el que se oyo la v2-electronica de la Lacrimosa. Se guarda solo porque
+// src/synth.cc nunca estuvo en git; el autor puede borrar esta carpeta cuando quiera.
+// Contenia: PolyBLEP, filtro SVF discreto, distorsion (suave/dura/pliegue), sobremuestreo x4 + FIR,
+// ruido por muestras, fase de vibrato acumulada muestra a muestra.
+
+// Synthesis chain of one tone (format version 1):
+//   oscillators (unison, sub) -> filter -> distortion -> envelope -> position.
+// Stateless between calls: a tone starts from silence, so anything that needs
+// memory (filter, vibrato phase) is recomputed from the tone's first sample.
+// With distortion the tone runs at 4x the sample rate and is decimated with a
+// windowed-sinc FIR (less aliasing).
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "detail.hh"
+
+namespace nava::detail {
+namespace {
+
+constexpr double kPi = std::numbers::pi;
+
+std::uint64_t mix(std::uint64_t x) {  // splitmix64
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+double unit_random(std::uint64_t x) { return static_cast<double>(mix(x) >> 11) / 9007199254740992.0; }  // [0,1)
+
+double polyblep(double t, double dt) {
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0; }
+    if (t > 1.0 - dt) { t = (t - 1.0) / dt; return t * t + t + t + 1.0; }
+    return 0.0;
+}
+
+double osc(Wave w, double p, double dt, double width) {
+    switch (w) {
+        case Wave::Sine: return std::sin(2.0 * kPi * p);
+        case Wave::Saw: return 2.0 * p - 1.0 - polyblep(p, dt);
+        case Wave::Square: {
+            double q = p + 1.0 - width; q -= std::floor(q);
+            return (p < width ? 1.0 : -1.0) + polyblep(p, dt) - polyblep(q, dt);
+        }
+        case Wave::Triangle: return 4.0 * std::fabs(p - 0.5) - 1.0;
+        case Wave::Noise: return 0.0;  // handled by the caller
+    }
+    return 0.0;
+}
+
+double lfo_value(LfoShape s, double phase) {
+    double p = phase - std::floor(phase);
+    switch (s) {
+        case LfoShape::Sine: return std::sin(2.0 * kPi * p);
+        case LfoShape::Triangle: return 4.0 * std::fabs(p - 0.5) - 1.0;
+        case LfoShape::Square: return p < 0.5 ? 1.0 : -1.0;
+        case LfoShape::Saw: return 2.0 * p - 1.0;
+    }
+    return 0.0;
+}
+
+// state-variable filter (topology-preserving transform)
+struct Svf {
+    double ic1 = 0, ic2 = 0;
+    double process(double x, FilterKind kind, double fc, double q, double fs) {
+        fc = std::clamp(fc, 5.0, 0.45 * fs);
+        const double g = std::tan(kPi * fc / fs), k = 1.0 / std::max(q, 0.5);
+        const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0 * v1 - ic1;
+        ic2 = 2.0 * v2 - ic2;
+        switch (kind) {
+            case FilterKind::LowPass: return v2;
+            case FilterKind::BandPass: return v1;
+            case FilterKind::HighPass: return x - k * v1 - v2;
+            case FilterKind::None: break;
+        }
+        return x;
+    }
+};
+
+double distort(DriveKind kind, double x, double g) {
+    g = std::max(g, 1e-3);
+    switch (kind) {
+        case DriveKind::Soft: return std::tanh(g * x) / std::tanh(g);
+        case DriveKind::Hard: return std::clamp(g * x, -1.0, 1.0);
+        case DriveKind::Fold: return std::sin(0.5 * kPi * g * x);
+    }
+    return x;
+}
+
+}  // namespace
+
+void render_synth_tone(const Tone& t, std::size_t tone_index, std::uint32_t fs, std::int64_t a,
+                       std::int64_t b, std::int64_t lo, std::span<double> out,
+                       std::vector<std::string>& warn) {
+    const Synth& s = t.synth;
+    const int K = s.drive ? 4 : 1;                       // oversampling factor
+    const std::int64_t H = K > 1 ? 8 * K : 0;            // FIR half length (internal samples)
+    const double fsi = static_cast<double>(fs) * K;
+    const std::uint32_t fsi_u = fs * static_cast<std::uint32_t>(K);
+    const double f0 = to_double(t.frequency);
+    if (s.wave != Wave::Noise && f0 * 2.0 >= static_cast<double>(fs)) {
+        warn.push_back("tono " + std::to_string(tone_index + 1) + " omitido: supera Nyquist a " + std::to_string(fs) + " Hz");
+        return;
+    }
+
+    const std::int64_t m0 = ceil_frames(t.start, fsi_u);                                       // first internal sample
+    const std::int64_t mend = ceil_frames(t.start + t.duration + t.envelope.release, fsi_u);   // one past the last
+    const std::int64_t mlo = a * K - H, mhi = (b - 1) * K + H;                                 // needed range, inclusive
+    const std::int64_t first = std::max(m0, mlo), last = std::min(mend - 1, mhi);
+    if (first > last) return;
+
+    bool pitch_mod = false, pan_mod = false, cut_mod = false, width_mod = false, vol_mod = false, drv_mod = false;
+    for (const Modulator& m : s.mods) {
+        pitch_mod |= m.dest == Dest::Pitch; pan_mod |= m.dest == Dest::Position; cut_mod |= m.dest == Dest::Cutoff;
+        width_mod |= m.dest == Dest::Width; vol_mod |= m.dest == Dest::Volume; drv_mod |= m.dest == Dest::Drive;
+    }
+    const bool stateful = s.filter != FilterKind::None || pitch_mod;
+    const std::int64_t begin = stateful ? m0 : first;  // where the computation starts
+
+    const double dur = to_double(t.duration);
+    const double gain0 = std::pow(10.0, t.volume_db / 20.0);
+    const int N = std::max(1, s.unison);
+    const double norm = 1.0 / std::sqrt(static_cast<double>(N));
+
+    auto modsum = [&](Dest d, double trel) {
+        double v = 0.0;
+        for (const Modulator& m : s.mods) {
+            if (m.dest != d) continue;
+            v += m.depth * (m.is_lfo ? lfo_value(m.shape, m.frequency * trel) : envelope_level(m.env, trel, dur));
+        }
+        return v;
+    };
+
+    // per-voice phase at the first computed sample (closed form), then accumulated
+    std::vector<long double> ph(N);
+    std::vector<double> cents(N), voice_off(N), vratio(N);
+    const double t_begin = static_cast<double>(begin - m0) / fsi;
+    for (int v = 0; v < N; ++v) {
+        cents[v] = N == 1 ? 0.0 : -s.detune_cents + 2.0 * s.detune_cents * v / (N - 1);
+        vratio[v] = std::pow(2.0, cents[v] / 1200.0);
+        voice_off[v] = v == 0 ? 0.0 : unit_random(0xA5A5ull * (tone_index + 1) + static_cast<std::uint64_t>(v));
+        long double f = f0 * vratio[v];
+        long double x = voice_off[v] + f * t_begin;
+        ph[v] = x - std::floor(x);
+    }
+    long double ph_sub = [&] { long double x = 0.5L * f0 * t_begin; return x - std::floor(x); }();
+
+    Svf filt;
+    const double base_cut = s.cutoff_hz;
+    double cut_now = base_cut, q = s.resonance;
+    double width_now = s.width, drive_g = std::pow(10.0, s.drive_db / 20.0);
+    double theta0 = (t.position + 1.0) * kPi / 4.0;
+    double gl_now = std::cos(theta0), gr_now = std::sin(theta0);
+
+    const std::size_t len = static_cast<std::size_t>(mhi - mlo + 1);
+    std::vector<double> bl(len, 0.0), br(len, 0.0);
+
+    for (std::int64_t m = begin; m <= last; ++m) {
+        const double trel = static_cast<double>(m - m0) / fsi;
+        const double pr = pitch_mod ? std::pow(2.0, modsum(Dest::Pitch, trel) / 1200.0) : 1.0;
+        if (width_mod) width_now = std::clamp(s.width + modsum(Dest::Width, trel), 0.05, 0.95);
+        double x = 0.0;
+        if (s.wave == Wave::Noise) {
+            x = 2.0 * unit_random(mix(static_cast<std::uint64_t>(m)) ^ (0xC0FFEEull * (tone_index + 1))) - 1.0;
+        } else {
+            for (int v = 0; v < N; ++v) {
+                const double fv = f0 * vratio[v] * pr;
+                const double dt = fv / fsi;
+                x += osc(s.wave, static_cast<double>(ph[v]), dt, width_now);
+                long double p = ph[v] + dt;
+                ph[v] = p - std::floor(p);
+            }
+            x *= norm;
+            if (s.sub > 0.0) {
+                x += s.sub * std::sin(2.0 * kPi * static_cast<double>(ph_sub));
+                long double p = ph_sub + 0.5L * f0 * pr / fsi;
+                ph_sub = p - std::floor(p);
+            }
+        }
+        if (s.filter != FilterKind::None) {
+            if (cut_mod) cut_now = base_cut * std::pow(2.0, modsum(Dest::Cutoff, trel));
+            x = filt.process(x, s.filter, cut_now, q, fsi);
+        }
+        if (s.drive) {
+            double g = drive_g;
+            if (drv_mod) g = std::pow(10.0, (s.drive_db + modsum(Dest::Drive, trel)) / 20.0);
+            x = distort(s.drive_kind, x, g);
+        }
+        if (m < first) continue;  // warm-up only
+        double env = envelope_level(t.envelope, trel, dur);
+        if (env == 0.0) continue;
+        double g = gain0 * env;
+        if (vol_mod) g *= std::pow(10.0, modsum(Dest::Volume, trel) / 20.0);
+        if (pan_mod) {
+            double pos = std::clamp(t.position + modsum(Dest::Position, trel), -1.0, 1.0);
+            double th = (pos + 1.0) * kPi / 4.0;
+            gl_now = std::cos(th); gr_now = std::sin(th);
+        }
+        bl[static_cast<std::size_t>(m - mlo)] = x * g * gl_now;
+        br[static_cast<std::size_t>(m - mlo)] = x * g * gr_now;
+    }
+
+    if (K == 1) {
+        for (std::int64_t n = a; n < b; ++n) {
+            std::size_t i = 2 * static_cast<std::size_t>(n - lo), j = static_cast<std::size_t>(n - mlo);
+            out[i] += bl[j]; out[i + 1] += br[j];
+        }
+        return;
+    }
+    // decimation: windowed-sinc low-pass at 0.92 of the output Nyquist, unit DC gain
+    std::vector<double> h(2 * H + 1);
+    const double fc = 0.46 / K;  // cycles per internal sample
+    double sum = 0.0;
+    for (std::int64_t j = -H; j <= H; ++j) {
+        double sinc = j == 0 ? 2.0 * fc : std::sin(2.0 * kPi * fc * j) / (kPi * j);
+        double w = 0.42 + 0.5 * std::cos(kPi * j / (H + 1)) + 0.08 * std::cos(2.0 * kPi * j / (H + 1));
+        h[j + H] = sinc * w; sum += h[j + H];
+    }
+    for (double& v : h) v /= sum;
+    for (std::int64_t n = a; n < b; ++n) {
+        double yl = 0.0, yr = 0.0;
+        for (std::int64_t j = -H; j <= H; ++j) {
+            std::size_t k = static_cast<std::size_t>(n * K + j - mlo);
+            yl += h[j + H] * bl[k]; yr += h[j + H] * br[k];
+        }
+        std::size_t i = 2 * static_cast<std::size_t>(n - lo);
+        out[i] += yl; out[i + 1] += yr;
+    }
+}
+
+}  // namespace nava::detail

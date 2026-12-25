@@ -1,0 +1,270 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,enumitem,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{26 --- Instrumentos digitales: \'organo, piano y viola (coro y guitarra, esbozados)}
+\author{Nerio y Claude}
+\date{2026-12-20 (mensajes 113--138 del autor; segunda revisi\'on de un lector, mismo d\'ia)}
+\begin{document}\maketitle
+
+\section{Qu\'e pidi\'o el autor}
+Un piano \emph{digital}, no simulado ni emulado: ``yo no quiero tener sus carencias'' (msg 113). Despu\'es pidi\'o el
+\'organo (msg 115), la cuerda frotada (msgs 121--123) y lo que haga falta para tocar la Lacrimosa; m\'as adelante, una
+guitarra el\'ectrica digital. Cada instrumento va en su carpeta y con su c\'odigo \textbf{completamente separado}
+(``si hay que repetir, hay que repetir'', msg 115). La meta del msg 125 aprueba este dise\~no de antemano; el autor lo
+revisa al final.
+
+\subsection*{Lo que decidi\'o el autor}
+\begin{enumerate}[nosep]
+  \item \textbf{Digital, no simulado} (msgs 113, 116, 122, 123). Un instrumento simulado, si alg\'un d\'ia hace falta,
+        ser\'a otro instrumento aparte.
+  \item \textbf{Arm\'onicos perfectos} (msg 114): las frecuencias son $n f$ exactas. El estiramiento del piano real es una carencia.
+  \item \textbf{Cualquier altura} (msg 114): sin l\'imite de teclas y tambi\'en entre teclas. El repertorio es infinito
+        (msg 115) y solo el formato limita la exportaci\'on (msg 119).
+  \item \textbf{Piano}: golpe y ca\'ida, nunca infinita. Lo que dura es el \'organo (msg 115). La duraci\'on de la ca\'ida
+        es configurable (msg 116). Se mantienen el pedal y su halo; el halo nace del tiempo libre que comparten las
+        cuerdas (msg 118). El piano es infinito, con ``micr\'ofonos de punta a punta'' (msg 119).
+  \item \textbf{No limitar al artista} (msg 119): que algo suene feo es asunto del artista, nunca un l\'imite t\'ecnico.
+  \item \textbf{\'Organo}: se puede elegir de todo y todo es perfecto, afinado y alineado (msg 116); ``algo
+        inimaginable hasta ahora, tocando Lacrimosa'' (msg 120).
+  \item \textbf{Cuerda frotada}: es UN instrumento con el nombre primigenio, \texttt{viola}; los tipos son solo
+        par\'ametros (msgs 122, 123). No lleva color de madera: puro, brillante y limpio. Primero se escucha y despu\'es se
+        analiza.
+\end{enumerate}
+
+\section{Principio com\'un: series infinitas en forma cerrada}
+Cada instrumento es una funci\'on continua del tiempo. Sus parciales son infinitos y su suma infinita se escribe en
+forma cerrada, sin cortar nada (criterio del msg 75: la definici\'on no impone banda, tasa ni precisi\'on). Las cuatro
+series que se usan, con $0\le\rho<1$, son:
+\begin{align*}
+  \sum_{n\ge1}\rho^{\,n-1}\sin n\varphi &= \frac{\sin\varphi}{1-2\rho\cos\varphi+\rho^2}, &
+  \sum_{n\ge1}\rho^{\,n-1}\cos n\varphi &= \frac{\cos\varphi-\rho}{1-2\rho\cos\varphi+\rho^2},\\
+  \sum_{n\ge0}\rho^{\,n}\sin (2n{+}1)\varphi &= \frac{(1+\rho)\sin\varphi}{1-2\rho\cos2\varphi+\rho^2}, &
+  \sum_{n\ge1}\frac{\rho^{\,n-1}}{n}\sin n\varphi &= \frac{1}{\rho}\operatorname{atan2}\!\big(\rho\sin\varphi,\;1-\rho\cos\varphi\big).
+\end{align*}
+Las cuatro tienen el fundamental de amplitud 1 y parciales que decrecen geom\'etricamente. $\rho$ es el \textbf{brillo}:
+con $\rho=0$ queda un seno puro, y cuanto m\'as se acerca $\rho$ a 1, m\'as parciales altos se oyen. Si la ca\'ida de
+cada parcial es exponencial con una tasa lineal en $n$, $\rho$ pasa a ser $\rho_0e^{-b\tau}$ y la serie sigue en forma
+cerrada. Esa es la clave del piano.
+
+La funci\'on es anal\'itica entre esquinas. Todas las esquinas son tiempos racionales exactos: inicio, fin del ataque,
+suelta de la tecla, extremos de un tramo de pedal y fin declarado de la nota. Por eso la referencia fiel
+(\texttt{src/reference.cc}) la integra como integra los tonos: Gauss--Legendre 16 contra 11 entre esquinas, en
+doble-doble, con redondeo certificado. No se a\~nadi\'o otra regla de integraci\'on.
+
+Para todos: $\tau=t-t_{\text{inicio}}$, ganancia $g=10^{\text{volumen}/20}$ y panorama de potencia constante
+$L=x\cos\alpha$, $R=x\sin\alpha$, con $\alpha=(\text{posici\'on}+1)\pi/4$ (como los tonos). La fase es exacta:
+$\varphi=2\pi\cdot(\text{frecuencia racional})\cdot\tau$.
+
+\section{\'Organo (\texttt{organo})}
+\begin{verbatim}
+organo inicio=0 duracion=2 frecuencia=440 volumen=-12 posicion=0
+       registros=principal:8,flauta:4:-6,lengueta:16:-inf>0 ataque=1/50 liberacion=1/20
+expresion inicio=0 fin=8 desde=-12 hasta=0      # caja expresiva, para todo el organo
+\end{verbatim}
+\textbf{Registros.} Se escribe \texttt{tipo:pies[:dB[>dB][:brillo]]} (para dar el brillo hay que dar antes el nivel). Los tipos y su brillo por omisi\'on son:
+\textbf{flauta} ($\rho=0{,}3$), \textbf{tapada} (solo arm\'onicos impares, $\rho=0{,}5$), \textbf{principal} ($\rho=0{,}6$) y
+\textbf{leng\"ueta} ($\rho=0{,}85$). Se escribe \texttt{lengueta}. Los pies son \emph{cualquier} racional positivo: el
+registro suena a $m f$ con $m=8/\text{pies}$, as\'i que 8 es la nota, 4 la octava, $8/3$ la quinta de la octava, 16 la
+octava grave, y 64, 128 o $1/4$ tambi\'en valen. El nivel va de \texttt{dB} al inicio a \texttt{dB} en la suelta de la tecla (y se queda ah\'i en la liberaci\'on),
+lineal en amplitud; \texttt{-inf} es silencio. As\'i un registro puede transformarse en otro de forma continua mientras
+la nota suena, y por omisi\'on se queda en 0~dB. \texttt{brillo} reemplaza el $\rho$ del tipo (de 0 a 0,95).
+
+\textbf{Funci\'on.} Con $K_P$ la primera serie y $K_O$ la de impares, cada una multiplicada por $\sqrt{1-\rho^2}$ (as\'i
+todos los registros tienen la energ\'ia de su fundamental y subir el brillo no sube el volumen):
+\[
+x(\tau)=g\,e(\tau)\,E(t)\sum_{\text{registros }s} a_s(\tau)\,K_s\big(\rho_s,\;2\pi m_s f\tau\big).
+\]
+$e$ es lineal: de 0 a 1 en \texttt{ataque}, 1 hasta la suelta y de 1 a 0 en \texttt{liberacion}. $E$ es la caja
+expresiva, una sola l\'inea \textbf{continua} para todo el \'organo: lineal en amplitud dentro de cada tramo
+\texttt{expresion}, en l\'inea recta entre un tramo y el siguiente cuando hay un hueco, con el nivel del primer tramo antes
+de \'el y el del \'ultimo despu\'es (sin tramos, 1). Los tramos no pueden solaparse, y si dos se tocan deben encontrarse en
+el mismo nivel: el lector rechaza un salto. (Correcci\'on del 2026-12-20 tras la segunda revisi\'on: antes la caja val\'ia 1
+fuera de los tramos y saltaba en sus bordes, contra la regla de continuidad. Las versiones v4 y v6 dan los mismos bits con
+la regla nueva, porque sus tramos ya se tocaban al mismo nivel y terminaban en 0~dB.) Si el ataque es m\'as largo que la
+nota, la suelta parte del nivel alcanzado.
+
+\textbf{Unidades.} Solo \texttt{inicio}, \texttt{duracion} y \texttt{fin} se multiplican por la \texttt{unidad} del
+archivo; \texttt{ataque}, \texttt{liberacion}, \texttt{subida}, \texttt{bajada}, \texttt{ligado}, \texttt{caida},
+\texttt{apagado} y \texttt{vibrato\_retraso} van siempre en segundos, en los tres instrumentos. Lo perfecto es parte de la definici\'on: afinaci\'on exacta, fase exacta, viento que nunca falta y
+ning\'un ruido de tubo.
+
+\section{Piano (\texttt{piano})}
+\begin{verbatim}
+piano inicio=0 duracion=1 frecuencia=220 fuerza=0.8 volumen=-12 posicion=0 caida=12 apagado=0.12
+pedal inicio=0 fin=4 profundidad=1 subida=1/10 bajada=1/5 desde=20 hasta=2000   # derecho
+pedal tipo=tonal inicio=1 fin=3       # retiene solo lo pulsado al pisarlo
+pedal tipo=suave inicio=2 fin=5 profundidad=0.5
+\end{verbatim}
+\texttt{duracion} es el tiempo que la tecla est\'a pulsada. \texttt{fuerza} $v\in(0,1]$ vale 0,7 por omisi\'on.
+\texttt{caida} es $T$, el tiempo en segundos en que la \emph{etapa lenta} baja 60~dB. Con las dos etapas, el
+fundamental entero llega a $-60$~dB hacia $0{,}87\,T$ (lo observ\'o el lector del dise\~no). Por omisi\'on es el natural,
+$T(f)=15\,(261{,}6256/f)^{0{,}7}$: unos 72~s en La0 y 2~s en Do8, y cualquier altura tiene su valor. Si se escribe,
+manda lo escrito: el autor decide cu\'anto dura, pero nunca es infinita. \texttt{apagado} es lo mismo para el
+apagador y vale 0,12~s por omisi\'on.
+
+\textbf{Golpe y ca\'ida.} Sea $r=\ln 1000/T$. Hay dos etapas, como en un piano: una r\'apida (tasa $5r$, peso 0,6) y una
+lenta (tasa $r$, peso 0,4). El parcial $n$ de cada etapa cae con tasa $r_k(0{,}85+0{,}15n)$, as\'i que los agudos mueren
+antes. Con $\rho_k(\tau)=\rho_0e^{-0{,}15r_k\tau}$ queda:
+\[
+x_{\text{cuerda}}=g_0\sqrt{1-\rho_0^2}\,D(\tau)\sum_{k}w_k\,e^{-0{,}85r_k\tau}\,\frac{\rho_k(\tau)}{\rho_0}\,
+\frac{\sin\varphi}{1-2\rho_k\cos\varphi+\rho_k^2},\qquad \varphi=2\pi f\tau .
+\]
+La fuerza decide el brillo y el volumen: $\rho_0=(0{,}35+0{,}5v)(1-0{,}25u_0)$ y $g_0=g\,v\,(1-0{,}3u_0)$, donde $u_0$ es
+la profundidad del pedal suave en el instante del golpe. En $\tau=0$ la funci\'on vale 0 (empieza en seno): el golpe es
+una esquina, no un salto.
+
+\textbf{Apagador y pedales.} Al soltar la tecla en $\tau_s=$\texttt{duracion}, el apagador act\'ua de forma continua:
+\[
+D(\tau)=\exp\!\Big(-d\!\int_{\tau_s}^{\tau}\!\big(1-p(s)\big)\big(1-q(s)\big)\,ds\Big),\qquad d=\ln1000/\text{apagado}.
+\]
+Antes de $\tau_s$, $D=1$. Aqu\'i $p$ es la profundidad del pedal derecho, que solo cuenta si la nota est\'a en su rango
+(\texttt{desde}/\texttt{hasta} en Hz, que es el extra digital), y $q$ es la del pedal tonal, que solo cuenta si la tecla
+estaba pulsada cuando ese tramo empez\'o. Cada tramo de pedal es un trapecio: empieza en \texttt{inicio}, sube durante \texttt{subida}, se queda en
+\texttt{profundidad} y baja durante \texttt{bajada}, que termina en \texttt{fin}. Hay una sola l\'inea de pedales para
+todos los \texttt{piano} del archivo, como hay una sola caja expresiva para todos los \texttt{organo} (decisi\'on m\'ia;
+m\'as adelante podr\'a haber instrumentos con nombre, cada uno con los suyos). Como $p$ y $q$ son lineales a trozos, la integral es un polinomio
+c\'ubico a trozos y se calcula exacta. El producto $(1-p)(1-q)$ (y no un m\'aximo) mantiene la funci\'on suave. Teclas y
+pedales son l\'ineas de tiempo independientes, as\'i que cabe cualquier combinaci\'on, y tambi\'en el medio pedal y el
+pedal que se levanta despacio (msg 119). Los tramos de un mismo tipo de pedal no se solapan.
+
+\textbf{Halo por simpat\'ia (el piano infinito).} Una nota de frecuencia $f$ hace resonar exactamente las cuerdas cuyas
+arm\'onicas coinciden con sus parciales: la de $nf/m$ para todo $m\ge1$. Con arm\'onicos perfectos, esas cuerdas vibran a
+las mismas frecuencias $nf$: el halo no a\~nade frecuencias, refuerza y alarga los parciales de la nota con su propia
+din\'amica. El acoplamiento de la cuerda que responde con su arm\'onica $m$ es $1/m^2$. Sumadas las infinitas cuerdas,
+menos la propia, el factor es $\sum_{m\ge2}1/m^2=\pi^2/6-1$: la suma de un piano infinito converge y se escribe
+cerrada. El halo crece con el pedal derecho, $H'=\gamma\,(p-H)$ con $H(0)=0$ en el golpe y $\gamma=4\ \text{s}^{-1}$
+(se resuelve exacto en cada tramo lineal de $p$), y suena en cuadratura:
+\[
+x_{\text{halo}}=g_0\sqrt{1-\rho_0^2}\;c\,(\tfrac{\pi^2}{6}-1)\,H(\tau)\,D(\tau)\,e^{-0{,}85r\tau}\,
+\frac{\rho_h}{\rho_0}\frac{\cos\varphi-\rho_h}{1-2\rho_h\cos\varphi+\rho_h^2},\qquad \rho_h=0{,}8\,\rho_0e^{-0{,}15r\tau},\ c=0{,}25 .
+\]
+En el golpe el factor $\rho_h/\rho_0$ ya vale 0,8, as\'i que el peso efectivo del halo al empezar es $0{,}8\,c=0{,}2$ (lo
+se\~nal\'o la segunda revisi\'on; la cota $B$ de abajo ya lo incluye).
+Dos notas se mezclan en el halo solo mientras comparten tiempo libre (las dos vivas y el pedal pisado). As\'i lo
+describi\'o el autor (msg 118). La mezcla es la \textbf{superposici\'on}: el halo de cada nota depende solo de ella y del
+pedal, y los dos halos suenan a la vez solo en el tiempo libre com\'un. No hay acoplamiento entre notas, porque cada
+nota debe seguir siendo una funci\'on por s\'i misma (decisi\'on m\'ia; el lector del dise\~no lo pregunt\'o).
+
+\textbf{Fin de la nota.} Una exponencial nunca llega a cero. La nota termina, por definici\'on, en el primer m\'ultiplo de
+$1/1024$~s en que su cota \emph{absoluta}
+\[
+B(\tau)=g_0\sqrt{1-\rho_0^2}\Big(\frac{1}{1-\rho_0}+c\,(\tfrac{\pi^2}{6}-1)\frac{0{,}8}{1-0{,}8\rho_0}\Big)e^{-0{,}85\,r\,\tau}D(\tau)
+\]
+baja de $10^{-20}$, es decir $-400$~dBFS. Las series valen a lo sumo $1/(1-\rho)$ veces su fundamental: el lector del
+dise\~no corrigi\'o una primera versi\'on que las tomaba como 1. Eso queda 21~dB por debajo del bit menos significativo de
+un PCM entero de 64 bits ($2^{-63}$, $-379$~dBFS). Se calcula con las matem\'aticas propias (\texttt{nava::fm}), para que
+el mismo m\'ultiplo salga en cualquier computadora. Es el \'unico l\'imite y es de tiempo (msg 75).
+
+\section{Viola (\texttt{viola})}
+\begin{verbatim}
+viola inicio=0 duracion=2 frecuencia=440 tipo=violin presion=0.5>0.8 arco=0.6>1
+      vibrato=15 vibrato_frecuencia=5.5 vibrato_retraso=0.3 ligado=0.08 desde=392
+      ataque=0.05 liberacion=0.12 volumen=-12 posicion=-0.5
+\end{verbatim}
+\texttt{tipo} (violin, viola, violonchelo, contrabajo o cualquier palabra) es solo una etiqueta: la altura es libre y
+no hay madera. Es la cuerda ideal frotada por un arco ideal. Su onda es la serie $\sum\rho^{n-1}\sin(n\varphi)/n$, que
+con $\rho\to1$ tiende a la sierra del movimiento de Helmholtz y nunca tiene saltos.
+\[
+x(\tau)=g\,e(\tau)\,a(\tau)\,\frac{1}{\rho}\operatorname{atan2}\big(\rho\sin\varphi,1-\rho\cos\varphi\big),\qquad
+\rho(\tau)=0{,}3+0{,}6\,p(\tau),\qquad \varphi=2\pi\Phi(\tau).
+\]
+La \textbf{presi\'on} $p$ (brillo) y el \textbf{arco} $a$ (velocidad, que da la amplitud) van linealmente de su primer a
+su segundo valor durante \texttt{duracion} y se quedan en el segundo durante la liberaci\'on (igual que los niveles de
+los registros del \'organo); $e$ es el ataque y la liberaci\'on lineales. La fase es la integral exacta de la
+frecuencia:
+\[
+\Phi(\tau)=\int_0^\tau B(s)\big(1+\delta(s)\sin2\pi\nu s\big)\,ds .
+\]
+$B$ es el \textbf{ligado}: va lineal desde \texttt{desde} hasta la nota en \texttt{ligado} segundos. $\delta$ es el
+\textbf{vibrato}: $\delta_{\max}=2^{c/1200}-1$, creciendo lineal durante \texttt{vibrato\_retraso}. El vibrato es lineal
+en frecuencia, as\'i la integral es cerrada: $\int q(s)\sin\omega s\,ds$ con $q$ cuadr\'atico. Frente al vibrato
+exponencial difiere en segundo orden de la profundidad, y se declara. El atan2 en doble-doble es propio: dos mitades del
+\'angulo y la serie de Taylor, solo con operaciones IEEE b\'asicas.
+
+\section{Coro y guitarra (esbozo, no se construyen en esta meta)}
+\textbf{Coro} (\texttt{coro}): voces que cantan vocales. Cada vocal es un conjunto de formantes, resonancias de segundo
+orden aplicadas a la serie completa con la respuesta instant\'anea exacta de \texttt{docs/20}. El paso de una vocal a
+otra es continuo. Las palabras (``Lacrimosa dies illa'') llegan despu\'es y necesitan consonantes, que son ruido, y el
+ruido continuo sigue pospuesto (\texttt{docs/03}). Mientras tanto, en la Lacrimosa las voces las canta el \'organo.
+
+\textbf{Guitarra el\'ectrica} (\texttt{guitarra}): cuerda pulsada. Usa la misma idea del piano (ca\'ida por parcial en
+forma cerrada), m\'as el punto de pulsaci\'on y la pastilla como factores $\sin(n\pi\beta)$, que tambi\'en tienen suma
+cerrada. Ser\'a \textbf{limpia}: la distorsi\'on est\'a erradicada (msg 69).
+
+\section{Estructura del c\'odigo}
+\begin{verbatim}
+instrumentos/
+  organo/  organo_datos.hh  organo_formato.cc  preciso/  sin_precision/  oraculo.py
+  piano/   (igual, mas el pedal: nada compartido con el organo)
+  viola/   (igual)
+src/instrumento.hh   la interfaz que la referencia recorre (inicio, fin, esquinas, valor)
+\end{verbatim}
+\begin{itemize}[nosep]
+  \item Cada \texttt{preciso/} entra en \texttt{nava\_preciso} y en \texttt{nava\_muro}: el enlazador detiene la
+        compilaci\'on si llama al camino sin precisi\'on. \texttt{tests/muro\_test.cc} revisa tambi\'en
+        \texttt{instrumentos/*/preciso}.
+  \item \texttt{preciso/}: el valor en doble-doble. Lo usan \texttt{ReferenceDsd} y \texttt{ReferencePcm}, y por eso
+        heredan los cortes exactos, Gauss 16/11 y el redondeo certificado.
+  \item \texttt{sin\_precision/}: el valor en \texttt{double} para \texttt{nava renderizar --sin-precision}, como valor
+        puntual en cada muestra.
+  \item El \emph{parser} llama a \texttt{*\_formato.cc} de cada instrumento. Las palabras \texttt{organo},
+        \texttt{piano}, \texttt{viola}, \texttt{pedal} y \texttt{expresion} piden \texttt{NAVA 1}.
+\end{itemize}
+
+\section{Pruebas}
+\begin{itemize}[nosep]
+  \item \textbf{Or\'aculo independiente} por instrumento (\texttt{instrumentos/*/oraculo.py}, Python \texttt{decimal} a
+        60 d\'igitos). No usa las formas cerradas: suma la serie parcial por parcial, integra el apagador y el halo por
+        Gauss--Legendre propia y la fase de la viola por cuadratura. El valor doble-doble debe coincidir a $10^{-26}$.
+  \item \textbf{Guardi\'an de la tasa}: el mismo instante le\'ido a 48~kHz (cuadro $n$) y a 96~kHz (cuadro $2n$) da
+        exactamente el mismo valor, tanto en el camino preciso como en el sin precisi\'on.
+  \item \textbf{Los dos caminos} coinciden a $10^{-10}$ (el sin precisi\'on usa \texttt{double}).
+  \item \textbf{El muro}: compilaci\'on de \texttt{nava\_muro} y guardi\'an de fuentes.
+\end{itemize}
+
+\section{Decisiones de Claude (reversibles, anotadas en \texttt{docs/19})}
+Todos los n\'umeros de las f\'ormulas son m\'ios y son par\'ametros, no l\'imites:
+\begin{itemize}[nosep]
+  \item los brillos de los registros;
+  \item $T(f)$, las dos etapas $5r$/0,6 y la pendiente 0,15 por parcial;
+  \item el brillo y el volumen seg\'un la fuerza, y el efecto del pedal suave;
+  \item $\gamma$, $c$ y $\rho_h$ del halo;
+  \item el producto de los pedales;
+  \item el corte a $-400$~dB;
+  \item el rango de presi\'on de la viola y su vibrato lineal;
+  \item los ataques y liberaciones por omisi\'on.
+\end{itemize}
+El halo es un modelo propio, no una simulaci\'on: refuerza los mismos parciales y no a\~nade frecuencias.
+
+\section{Escucha}
+Hay dos versiones nuevas de la Lacrimosa (\texttt{tools/versiones.py nueva}), generadas desde la v1-fiel:
+\begin{itemize}[nosep]
+  \item \texttt{v4-viola-organo}: violines, viola y bajos en \texttt{viola}; coro y continuo en \texttt{organo}, cada
+        voz con su registro y su lugar en el est\'ereo.
+  \item \texttt{v5-piano}: entera en \texttt{piano}.
+\end{itemize}
+Despu\'es lleg\'o \texttt{v6-completa} (msg 131): v4 m\'as el piano doblando el continuo. Las tres se exportan sin
+precisi\'on (huellas en \texttt{salidas/referencia/huellas.txt}). Con precisi\'on, por el msg 127, solo fragmentos cortos
+en formatos b\'asicos (\texttt{salidas/con-precision/}); las piezas enteras a 24 bits y 96~kHz esperan la noche que elija
+el autor (\texttt{docs/01}, Bloqueos para el autor).
+
+\section{Segunda revisi\'on (2026-12-20): lo que queda dicho}
+\begin{itemize}
+  \item \textbf{Fin de la nota del piano.} Terminar en $-400$~dBFS es tambi\'en un piso de amplitud: un PCM de coma flotante
+        de 64 bits podr\'ia mostrar valores menores, y al terminar queda un salto declarado menor que $10^{-20}$. Es la
+        consecuencia de que la ca\'ida \emph{nunca} sea infinita (msg 116); el umbral es decisi\'on m\'ia y reversible.
+  \item \textbf{Ligado de la viola.} Hoy es un portamento: la altura se desliza desde \texttt{desde}, pero cada nota
+        empieza su fase en 0 con su propio ataque. Un arco \'unico que atraviese varias notas, y presi\'on y arco con curvas
+        libres (no solo una recta por nota), quedan pendientes (\texttt{docs/03}).
+  \item \textbf{Volumen de la viola.} No lleva el factor $\sqrt{1-\rho^2}$: m\'as presi\'on es m\'as brillo \emph{y} m\'as
+        volumen, como con un arco real. Es a prop\'osito.
+  \item \textbf{Coro.} Ganancias de formante por parcial sobre una serie geom\'etrica no tienen forma cerrada conocida; cortar
+        la serie romper\'ia la regla del msg 75. El coro necesita otra construcci\'on (o la del micr\'ofono del msg 131).
+  \item \textbf{Nombres.} \texttt{vibrato\_retraso} es una rampa desde $\tau=0$, no una espera; \texttt{vibrato\_frecuencia}
+        se lee como n\'umero de 53 bits (la fase sigue siendo la integral cerrada de esa frecuencia).
+\end{itemize}
+\end{document}

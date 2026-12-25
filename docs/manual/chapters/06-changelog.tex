@@ -1,0 +1,44 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Changelog}
+
+Dates use ISO 8601.
+
+\section{2026-12-19}
+
+\begin{itemize}
+  \item Added this English APA manual (\texttt{docs/manual}).
+  \item Heavy tests re-run in a release build (see Chapter~\ref{chap:build} for the list).
+\end{itemize}
+
+\section{2026-12-19 (earlier the same day, from the project record)}
+
+\begin{itemize}
+  \item The \texttt{.brava} file, correctly rounded own mathematics (\texttt{fm-1}), same-bit optimizations and the community calculation commands were completed (\texttt{docs/24}).
+\end{itemize}
+
+\section{2026-12-20}
+
+\begin{itemize}
+  \item Digital instruments, not simulated ones (\texttt{docs/26}), each in its own folder under \texttt{instrumentos/}:
+        \begin{itemize}
+          \item \texttt{organo}: stops at any footage, which can transform while a note sounds, and a swell box;
+          \item \texttt{piano}: strike and per-partial decay, the right, sostenuto and soft pedals, and a closed-form sympathetic
+                halo;
+          \item \texttt{viola}: the ideal bowed string, with pressure, bow, vibrato and glide.
+        \end{itemize}
+        All three have perfect harmonics, any pitch and infinite series in closed form. Each one is checked against its own
+        independent oracle. New versions of the piece: \texttt{v4-viola-organo} and \texttt{v5-piano}. \texttt{tools/fragmento.py}
+        cuts a short excerpt for quick precise exports.
+\end{itemize}
+
+\section{2026-12-19 (later)}
+
+\begin{itemize}
+  \item Two paths and a wall (\texttt{docs/25}): \texttt{nava renderizar -{}-con-precision} (= \texttt{exportar}) and \texttt{-{}-sin-precision} (marked preview); the libraries \texttt{nava\_preciso} and \texttt{nava\_sin\_precision}, checked by the linker. The inter-sample peak of integer PCM exports is now computed only from the certified samples (it used the 53-bit sampler); the gain can differ by hundredths of a decibel from earlier exports. Export reports carry the SHA-256 of each file.
+\end{itemize}
+
+\section{2026-12-16 to 2026-12-18}
+
+\begin{itemize}
+  \item Core: exact rationals, \texttt{.nava} parser, renderer, WAV writer, C adapter, the faithful DSD and PCM references, DFF and the DXD preset, quality and time warnings before export, and the \texttt{.tar.zst} package.
+\end{itemize}

@@ -1,0 +1,125 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,amsmath,amssymb}
+\geometry{margin=2.2cm}
+\title{Auditoría del código y ruta hacia lo continuo\\\large Consecuencia del mensaje 69}
+\author{Ejecutado por Sonnet 5.5; autor del proyecto: Nerio}
+\date{2026-12-17 (mensaje 69 y siguiente)}
+\begin{document}\maketitle
+
+\section{La orden}
+Mensaje 69 y el siguiente: erradicar \texttt{distorsion} y todo lo que sea finito \emph{desde su concepción}; revisar todo el código; quitar \emph{ya}
+lo discreto; dejar una ruta antes de volver a trabajar. \textbf{Prueba de concepción} (\texttt{docs/11}): si la definición de un bloque usa valores
+finitos, un paso, una rejilla, un límite o bits, se descarta. Continuo = infinitos valores en un rango; discreto = finito o separado.
+
+\section{Qué se quitó hoy (hecho y probado)}
+\begin{longtable}{@{}p{4.2cm}p{11.2cm}@{}}
+\textbf{Retirado} & \textbf{Dónde y cómo}\\\hline
+Todo \texttt{src/synth.cc} & Era un bucle muestra a muestra: PolyBLEP, filtro SVF discreto, \texttt{distorsion} (suave, dura, pliegue), sobremuestreo $\times4$ con FIR,
+ruido por muestras y fase de vibrato acumulada paso a paso. Se borró del programa y de CMake. \textbf{Copia de registro} (no se compila) en
+\texttt{archivo\_retirado/synth\_por\_muestras.cc.txt}, porque el archivo nunca estuvo en git; el autor puede borrar esa carpeta.\\
+\texttt{distorsion=} y \texttt{onda=ruido} en el analizador & Ahora el programa los \emph{rechaza} con el mensaje «ERRADICADA (mensaje 69)». Se quitaron
+\texttt{Wave::Noise}, \texttt{DriveKind}, \texttt{Dest::Drive} y los campos \texttt{drive*} del documento.\\
+Cadena de síntesis (\texttt{onda}, \texttt{filtro}, \texttt{lfo}, \dots) & La \emph{sintaxis} se conserva (se redefinirá continua), pero un tono así queda
+\textbf{en silencio} con un aviso: nunca se aproxima con un bucle por muestras.\\
+\texttt{v2-electronica.nava} & Congelada como registro (texto y huella intactos). El programa ya no la lee: se rechaza por usar distorsión y ruido. La prueba
+\texttt{examples\_test} ahora exige ese rechazo.\\
+\end{longtable}
+\textbf{Prueba guardiana nueva} (\texttt{tests/synth\_test.cc}, punto 5): el cuadro $n$ a 48~kHz y el cuadro $2n$ a 96~kHz son el mismo instante y deben dar el
+mismo valor. Medido hoy: diferencia máxima $0$. Es la comprobación permanente de que «dos exportaciones son muestras de la misma función».
+Todas las pruebas pasan (\texttt{ninja check}). No se hizo \emph{commit}.
+
+\section{Auditoría de lo que queda}
+\begin{longtable}{@{}p{3.6cm}p{2.6cm}p{9.2cm}@{}}
+\textbf{Pieza} & \textbf{Veredicto} & \textbf{Motivo y acción}\\\hline
+Tiempos y alturas racionales (\texttt{rational.cc}) & Continuo & Racionales exactos, no son muestras.\\
+Aditivo: suma de senos $\times$ envolvente (\texttt{render.cc}) & Continuo, con \textbf{un defecto} & La fórmula es exacta. El defecto: \emph{omite} armónicos sobre Nyquist,
+así que la función cambia con la tasa. Acción A1.\\
+Envolvente lineal por tramos (\texttt{envelope\_level}) & Continuo & Función continua del tiempo (con esquinas). Sus integrales tienen forma cerrada.\\
+Bucle \texttt{for n} en \texttt{render()} & Es la exportación & Solo toma muestras de la función; es lo único permitido. Debe quedar como el único lugar con rejilla.\\
+Escritor WAV 16/24 bits (\texttt{wav.cc}) & Es la exportación & Cuantizar es parte del formato destino, no de la música.\\
+Sintaxis de síntesis (\texttt{parser.cc}) & Pendiente & Se conserva; falta definir cada bloque continuo (ruta R4).\\
+\texttt{tools/modulador/*.py} & Es la exportación & El modulador es el formato DSD; su entrada es la función (integral exacta).\\
+\texttt{tools/transcripcion/lacrimosa\_electronica.py} & Registro & Genera la v2; queda como historia, no se usa.\\
+Formas \texttt{cuadrada} y \texttt{sierra} del LFO & \textbf{Duda para el autor} & Tienen saltos: son funciones del tiempo pero no continuas. Pregunta P1.\\
+Ruido como serie de Fourier de «miles de senos» (\texttt{docs/16}) & \textbf{Retirado} & Una cantidad finita de senos es finita por concepción: choca con la regla. Hoy no hay
+ruido; hace falta otra definición (P2).\\
+\end{longtable}
+
+\section{Ruta (en orden)}
+\begin{enumerate}
+  \item \textbf{A0, hecho:} retirar lo discreto, guardián de la tasa, esta auditoría.
+  \item \textbf{A1, quitar la omisión de Nyquist del maestro.} La función se define con \emph{todos} los armónicos del archivo; es el exportador quien declara su banda y
+        avisa. Añadir una prueba que lo compruebe.
+  \item \textbf{A2, limpiar los documentos} que aún describen lo retirado: \texttt{docs/10} (tabla de bloques), \texttt{docs/12} (hitos), \texttt{docs/13} (manual),
+        \texttt{docs/16} sec.~3 (filas \texttt{distorsion} y \texttt{onda=ruido}), \texttt{docs/07}.
+  \item \textbf{E5, núcleo C++ del modulador} con entrada \emph{en flujo} desde la función aditiva (que ya es continua y de integral exacta cerrada). \textbf{No necesita ningún
+        bloque retirado}, así que puede empezar ya con \texttt{v1-fiel}. Orden aprobado: forma en cascada, DSD128 mínimo, ganancia B, \texttt{max|H|}\,=\,1{,}4, prueba bit a bit contra
+        \texttt{tools/modulador/modular.py}.
+  \item \textbf{R4, bloques continuos para la v3}, de uno en uno, cada uno con definición escrita, tolerancia declarada y la prueba guardiana de la tasa:
+        (a)~onda como suma exacta de armónicos (sierra, cuadrada, triangular); (b)~unísono y sub; (c)~LFO con la fase como \emph{integral} exacta de la frecuencia (no acumulada);
+        (d)~filtro como ecuación diferencial, forma cerrada con corte fijo y método de alto orden con tolerancia si el corte se mueve; (e)~curvas de modulación.
+        Antes de programar cada uno se presenta su diseño al autor (regla de R).
+  \item \textbf{R, v3 con bloques continuos} y luego \textbf{E6} (\texttt{vk\_compute}).
+\end{enumerate}
+\textbf{Regla de aceptación de todo bloque nuevo:} pasa la prueba de concepción \emph{antes} de escribir código; si no, se descarta sin pedir permiso.
+
+\section{RUTA DEFINITIVA (mensaje 79: la que se sigue tras la compactaci\'on)}
+\textbf{Orden del autor (mensajes 73 y 79):} ejecutar las fases 1, 2, 3 y 4 en orden, de forma continua, hasta acabar; sin pedir permiso entre fases (ya est\'a dado), informando al final de cada una qu\'e se hizo y qu\'e decid\'i (\texttt{docs/19}). Antes de dudar, consultar lo ya hablado (mensaje 78).
+\begin{description}
+  \item[Fase 0, HECHA] Retirar lo discreto (\texttt{src/synth.cc}, copia en \texttt{archivo\_retirado/}); parser rechaza \texttt{distorsion} y \texttt{onda=ruido}; prueba guardiana de la tasa.
+  \item[Fase 1, HECHA] A1 (la banda es de la exportaci\'on: \texttt{RenderOptions.band\_hz}) y A2 (docs limpiados).
+  \item[Fase 2, HECHA (ampliada, mensaje 77; resultados en \texttt{docs/17}, secci\'on 13)] Cerrar el escenario del autor: un \texttt{.nava}, cualquier calidad.
+  \begin{enumerate}
+    \item Modulador DSD en C++ (forma en cascada, \texttt{max|H|}\,=\,1{,}4, DSD128 por omisi\'on y cualquier tasa), con dise\~no de polos y ceros en C++ propio, precisi\'on como par\'ametro (\texttt{double} y \texttt{long double}).
+    \item Entrada en flujo desde el render, por integral exacta (n\'ucleo B-spline), sin PCM intermedio. Primero el lazo simple ($M=1$), prueba \emph{bit a bit} contra \texttt{tools/modulador/modular.py}.
+    \item Escritor DSF (DFF despu\'es). Ganancia B: constante, declarada, reversible, con aviso; nunca recorta.
+    \item Exportador PCM con la integral exacta (sin replegado), bits a elegir (enteros de cualquier ancho, flotante 32 y 64) y cualquier tasa; \textbf{corregir \texttt{write\_wav24}, que recorta} (prohibido, mensaje 68).
+    \item Un solo comando \texttt{exportar} (PCM y DSD) con informe de calidad y avisos de l\'imites (banda, estabilidad, hardware).
+    \item Primer DSD128 y primer PCM de la \texttt{v1-fiel}; medir estabilidad y ruido reales (lo que nunca se midi\'o con la Lacrimosa); el autor escucha.
+  \end{enumerate}
+  \item[Fase 3, HECHA salvo lo anotado (docs/20; precisi\'on: \texttt{include/nava/precision.hh})] (a) Escalera de precisi\'on: doble-doble y n\'umero de precisi\'on arbitraria propios (mensaje 76). (b) Bloques continuos, de uno en uno, cada uno con definici\'on escrita y la prueba de la tasa: ondas sierra, cuadrada y triangular como serie completa (el exportador corta); unis\'on y sub; LFO con fase como integral exacta; filtro como ecuaci\'on diferencial (tolerancia declarada si el corte se mueve); curvas. (c) Crear la v3 con \texttt{tools/versiones.py nueva} (como la v2 sin distorsi\'on ni ruido). El dise\~no de cada bloque se informa al autor al hacerlo.
+  \item[Fase 4, HECHA; meta 1:1 ALCANZADA en DSD64, y en DSD128 s\'olo con la opci\'on \texttt{--rejilla} (abajo) (mensajes 81 y 82)] El autor eligi\'o \emph{doble-simple en la GPU} (81) y aprob\'o seguir con la velocidad (82). Hecho: \texttt{shaders/synth\_harm.comp} (aritm\'etica doble-simple propia, sin \texttt{fma} fusionable, acumuladores fusionados; cada registro se reparte entre 4 invocaciones), \texttt{src/gpu\_synth.cc} (dos hilos de dispositivo que juntan las peticiones pendientes en un solo env\'io), \texttt{tests/gpu\_test.cc}, opci\'on \texttt{nava exportar --gpu}.
+    \textbf{Validado:} diferencia con la CPU en doble $2{,}5\cdot10^{-13}$ relativa (nivel exacto, el de por omisi\'on); dos ejecuciones dan exactamente los mismos bits.
+    \textbf{Medido} (v3-continua, DSD64, 39,8~s de m\'usica; 16 hilos sobre 8 n\'ucleos con SMT y RTX 3050 port\'atil; raz\'on = segundos de c\'alculo por segundo de m\'usica): 2204,5~s al empezar $\to$ 87--100~s al cerrar la sesi\'on anterior $\to$ \textbf{29 a 34~s con \texttt{--gpu} (tres ejecuciones, mismos bits; raz\'on 0,73 a 0,85)} y 28,8~s con \texttt{--gpu --gpu-rapido} (0,72); \textbf{sin GPU, s\'olo CPU: 86~s} (2,2), 450~s antes de arreglar la falsa compartici\'on y el solapamiento. DSD128 con \texttt{--gpu}: 69,7~s (1,75): \textbf{no alcanza 1:1} y el programa lo avisa en el informe. PCM de 64 bits de la Lacrimosa fiel (doble-doble): 31,6~s.
+    \textbf{Lo que limitaba de verdad} (medido; la cota de $5\cdot10^{9}$ t\'erminos por segundo que escrib\'i antes estaba mal: el trabajo real son $1{,}1\cdot10^{11}$ t\'erminos y la GPU estaba ocupada s\'olo un 25~\% del tiempo):
+    \begin{enumerate}
+      \item \textbf{El cuello era la CPU} (los 8 n\'ucleos f\'isicos saturados): preparar registros y tablas (\texttt{osc\_block\_begin}) cuesta $\approx$540~ns por registro y la GPU esperaba.
+      \item \textbf{Falsa compartici\'on} (\emph{false sharing}) entre el modulador izquierdo y el derecho de una misma candidata: sus estados estaban contiguos en memoria y cada paso hac\'ia rebotar la l\'inea de cach\'e entre n\'ucleos (70~ns por paso dentro de la exportaci\'on contra 12,7~ns en una prueba de un solo hilo, que no pod\'ia verlo). Estados en l\'inea de cach\'e propia (\texttt{alignas(64)}, estados en el propio objeto): la pasada que s\'olo modula baj\'o de 8~s a 2,2~s y la primera pasada de 31 a 26~s. Los bits no cambian: el modulador sigue coincidiendo con el modelo de Python bit a bit.
+      \item \textbf{Solapamiento} CPU/GPU: \texttt{Sampler::eval\_begin} / \texttt{eval\_end} separan preparar y enviar de esperar y sumar; el bucle de bloques env\'ia el bloque $b{+}2$ mientras el dispositivo calcula $b{+}1$ y se modula $b$. Las peticiones se juntan (hasta 1,5~ms o $2^{17}$ registros) para pagar el env\'io una vez por muchas.
+      \item \textbf{Pol\'itica de ganancia por etapas}: cada candidata que \emph{pasa} cuesta una pasada entera del lazo. Primera tanda: 4 candidatas separadas 2~dB; despu\'es 3 de 0,5~dB dentro del intervalo (con la funci\'on ya en memoria); los bits de la candidata elegida se conservan y no hace falta otra pasada. Es la misma pol\'itica B (mayor ganancia que pasa, con 1~dB de margen sobre la mayor candidata que pasa).
+    \end{enumerate}
+    \textbf{N\'ucleo de la GPU, probado} (variantes comparadas intercaladas, porque la tarjeta port\'atil var\'ia hasta un 30~\% con la temperatura): acumuladores fusionados, \textbf{adoptado} ($+17$~\%); cargas \texttt{vec4}, sin cambio; arm\'onicos entrelazados entre invocaciones, \textbf{descartado} ($-40$~\%); \emph{nivel r\'apido} (coeficientes y recurrencia en fp32 por grupos de 4 arm\'onicos), s\'olo $+10$~\% y error de $-127$ a $-139$~dB frente a los $-118$ a $-123$~dB del suelo de DSD64: poco margen, as\'i que queda como opci\'on \texttt{--gpu-rapido} (s\'olo DSD64), \textbf{no recomendada}.
+    \textbf{DSD128 y m\'as: l\'imite de la v\'ia elegida (medido 2026-12-17T08:41:53Z, \texttt{nvidia-smi} cada 0,5~s durante la exportaci\'on):} en DSD64 la GPU est\'a ocupada el 44~\% de 28,8~s ($\approx$12,7~s); en DSD128, el 58~\% de 67,8~s ($\approx$39~s, casi la duraci\'on de la m\'usica, 39,8~s), y preparar los registros en la CPU suma unos 52~s de trabajo repartidos en 8 n\'ucleos. La banda de DSD128 es de 50~kHz (el doble que en DSD64) y los bits son el doble: el trabajo crece 3,1 veces. Es decir: aun con la CPU infinitamente r\'apida, el n\'ucleo exacto de doble-simple necesita $\approx$1,0 veces la m\'usica en esta tarjeta, y ninguna de las dos mitades baja de 1:1 con holgura. Con la v\'ia elegida en el mensaje 81, DSD128 es un \textbf{l\'imite de hardware} (aceptado por \texttt{docs/11} si se avisa; el informe lo avisa). Superarlo ya no es un ajuste sino \textbf{otro m\'etodo}, la tercera opci\'on que ofrec\'i en el mensaje 81 y que el autor no eligi\'o: evaluar la funci\'on ya integrada con el n\'ucleo en una rejilla propia de la banda de exportaci\'on (unos 8 puntos por periodo de la banda, $\approx$14 veces menos registros que bits) e interpolar a cada bit con un polinomio de alto orden y tolerancia declarada, con los puntos de ruptura de las envolventes como bordes de tramo y comprobaci\'on del error. No est\'a hecha ni activada: el autor eligi\'o otra v\'ia (mensaje 81) y por el mensaje 37 el l\'imite se acepta si se avisa (decidido, \texttt{docs/19}).
+  \item[Modo \texttt{--rejilla} (opcional), HECHO; decisi\'on m\'ia, reversible; el autor no la eligi\'o (mensaje 81, opci\'on 3)]
+    \textbf{Por qu\'e.} El 1:1 de DSD128 no se alcanza con el c\'alculo exacto por bit (l\'imite medido arriba). La opci\'on 3 del mensaje 81 (evaluar la funci\'on en una rejilla propia e interpolar a cada bit) no la eligi\'o el autor, que quer\'ia aclararla; como la orden vigente es terminar y validar todas las fases, la a\~nad\'i \emph{sin cambiar nada por omisi\'on}: s\'olo act\'ua con \texttt{--rejilla}, el c\'alculo exacto por bit sigue siendo la referencia y el camino por omisi\'on conserva sus bits. Si el autor la rechaza, se quita la opci\'on y nada m\'as cambia.
+    \textbf{C\'omo.} Dentro de un tramo suave (ventana dentro de un segmento de la envolvente y lejos de toda esquina de un modulador) la funci\'on ya integrada con el n\'ucleo se eval\'ua s\'olo en nodos separados $\lfloor 0{,}9\,f_s/(2\pi B)\rfloor$ bits ($B$ = banda de la exportaci\'on; 16 bits a 50~kHz, sea DSD64 o DSD128) y se interpola a cada bit con un polinomio de Newton de 16 puntos. La separaci\'on es la de una funci\'on limitada a $B$ ($\omega h\le 0{,}9$): el error del polinomio es del orden de $10^{-14}$ en el centro de un tramo. Son exactos por bit, como en el camino de referencia: los bits cuya ventana toca una esquina, los 128 bits de cada extremo de un tramo interpolado (un \emph{stencil} de un solo lado pierde siete \'ordenes de magnitud) y los bits de un cambio del n\'umero de arm\'onicos (abajo). En este modo las tablas de coeficientes se anclan cada $1/1024$~s y no cada $1/8192$~s (cambian la funci\'on $4\cdot10^{-9}$, $-164$~dB; el camino por omisi\'on no se toca).
+    \textbf{Lo que se descubri\'o al medir.} El n\'umero de arm\'onicos que caben bajo la banda, $\lfloor B/f(t)\rfloor$, es un \emph{escal\'on} en el tiempo cuando el vibrato hace cruzar un arm\'onico por la banda de exportaci\'on (cientos de veces por segundo en los tonos con unison y vibrato). Interpolar a trav\'es de un escal\'on deja un error que crece hacia \'el en $\pm128$~bits. Con 5 ventanas el error parec\'ia $3\cdot10^{-7}$; con 40 ventanas repartidas por la pieza era $4{,}6\cdot10^{-6}$ ($-104$~dB del pico, por encima del suelo del DSD64): la primera cifra era una muestra corta y declararla habr\'ia sido falso. Causa comprobada: fijando el n\'umero de arm\'onicos en los dos caminos (experimento, no queda en el c\'odigo) el error de la rejilla cae a $1{,}6\cdot10^{-12}$ y 0 bits pasan de $10^{-9}$, as\'i que el m\'etodo de interpolaci\'on es exacto y el \'unico error era el escal\'on. \texttt{SynthTone::band\_steps} halla los intervalos en que cambia el n\'umero de arm\'onicos (muestrea el tono a media rejilla de su propia integral de tono) y esos bits se calculan exactos.
+    \textbf{Medido} (v3-continua, DSD128, banda 50~kHz, n\'ucleo 3, rejilla contra exacto por bit; reproducible con \texttt{NAVA\_GRID\_SCAN=1 build/linux\_release/nava\_grid\_test}, 1,5 minutos): 40 ventanas de $2^{18}$ bits repartidas por los 39,8~s, \textbf{error m\'aximo $7{,}1\cdot10^{-9}$ ($-160$~dB del pico 0,75)}; antes de tratar los escalones, $4{,}6\cdot10^{-6}$. La prueba corta de \texttt{ninja check} (7 ventanas) declara $5\cdot10^{-8}$ y mide $1{,}5\cdot10^{-9}$. El 6,5~\% de los bits de los tramos suaves se calcula exacto (los escalones son densos en los tonos con vibrato y las franjas exactas se fusionan; es el coste de la exactitud).
+    \textbf{Velocidad} (misma pieza y m\'aquina; dos ejecuciones dan los mismos bits, en DSD64 y en DSD128): DSD128 con \texttt{--rejilla --gpu} \textbf{34,2 a 34,6~s, 0,86 veces la m\'usica: 1:1 CUMPLIDO}, frente a 73,3~s por omisi\'on (1,8 veces); DSD64 con \texttt{--rejilla --gpu} 15,5 a 15,9~s (0,39); DSD128 con \texttt{--rejilla} s\'olo CPU 65~s (1,6 veces: no llega, el programa lo avisa y ofrece \texttt{--gpu}). El lazo es estable (\texttt{max|s|}\,=\,1,02, l\'imite 60) y la ganancia constante declarada es la misma que sin la opci\'on en DSD128 ($-4{,}00$~dB).
+    \textbf{Ruido en banda del archivo, MEDIDO (2026-12-17T14:11:04Z)} con \texttt{tools/modulador/medir\_dsf.py} (los bits del archivo frente a la entrada \emph{exacta}, dB respecto de un seno de amplitud 1; el lazo de 1 bit es ca\'otico y los bits no son los mismos que sin la opci\'on, as\'i que se midi\'o el ruido y no la igualdad de bits). \textbf{DSD128} (4 ventanas de $2^{19}$ bits, 0,31, 9,2, 24,0 y 37,5~s; ganancia $-4{,}00$~dB en los dos archivos): error en 0--20~kHz $-181{,}3$, $-175{,}1$, $-180{,}9$ y $-168{,}2$~dB con \texttt{--rejilla} frente a $-181{,}6$, $-175{,}0$, $-180{,}8$ y $-168{,}1$~dB por omisi\'on (diferencia de 0,3~dB como m\'aximo; SNR 158,4/151,3/164,5/152,9 frente a 158,7/151,3/164,5/152,8~dB); 20--50~kHz $-98{,}9$ a $-99{,}5$ frente a $-98{,}8$ a $-99{,}4$; 50--100~kHz $-51{,}4$ a $-52{,}2$ frente a $-51{,}8$ a $-52{,}1$. \textbf{DSD64} (8 ventanas): 0--20~kHz $-138{,}6$ a $-139{,}2$~dB (y $-134{,}6$ en la \'ultima) frente a $-138{,}7$ a $-139{,}4$ ($-134{,}8$); SNR 107,7 a 121,3 frente a 107,0 a 121,2~dB. O sea: a DSD128, donde el suelo es de $-181$~dB, el archivo hecho con \texttt{--rejilla} no es m\'as ruidoso que el exacto. Datos: \texttt{tools/modulador/resultados/lacrimosa\_dsd128\_omision.txt}, \texttt{lacrimosa\_dsd128\_rejilla.txt} y \texttt{lacrimosa\_dsd64\_omision\_y\_rejilla.txt}.
+    \textbf{Lo que NO se midi\'o:} el error sobre todos los bits de la pieza (son 40 ventanas de la funci\'on y 4 u 8 del ruido), y la escucha (la hace el autor). Para llegar a la velocidad se prob\'o tambi\'en un ancla de $1/1024$~s para todos: cambiaba el camino por omisi\'on $4\cdot10^{-9}$ (1000 veces peor que el $10^{-12}$ actual) por un 10~\% de tiempo, y se descart\'o.
+  \item[Doble-doble en el PCM de m\'as de 53 bits, HECHO (mensaje 80, \emph{reforzado y validado})] \texttt{Sampler::eval\_precise} (tonos cl\'asicos, n\'ucleo 0): ganancia, panorama, fase (fracci\'on exacta del ciclo), envolvente (tiempos racionales exactos) y suma, todo en doble-doble; \texttt{WavWriter::write\_precise}; el exportador lo usa s\'olo cuando el ancho entero pasa de 53 bits y la pieza lo admite (si no, calcula en 53 bits y dice por qu\'e). \textbf{Validado} (\texttt{tests/pcm\_precise\_test.cc}): contra el camino de doble $6{,}5\cdot10^{-16}$; contra el or\'aculo de 256 bits $1\cdot10^{-32}$ (ganancia $10^{dB/20}$, panorama y fase calculados de forma independiente); el entero de 64 bits que se escribe es exactamente el redondeo del or\'aculo, mientras que el camino de doble falla en 1004 unidades. \textbf{Hallazgo:} \texttt{dd\_round\_to\_int64} s\'olo val\'ia si la parte baja era menor que 1 (mi arreglo anterior era incompleto); reescrita con empates exactos y probada en bordes ($\pm(2^{63}-1)$, empates pares e impares, negativos). \textbf{Ampliado a la s\'intesis continua (mensaje 83)}: \texttt{SynthTone::value\_dd} (\texttt{docs/20}, secci\'on doble-doble) con un or\'aculo independiente de 90 d\'igitos (\texttt{tools/oraculo\_sintesis.py}) a $1{,}2\cdot10^{-29}$; la v3 completa en PCM de 64 bits tarda 77~s. S\'olo el n\'ucleo mayor que 0 sigue en 53 bits, con aviso.
+\end{description}
+\textbf{Lista de despu\'es (no se pierde):} ruido continuo (con ayuda del autor), efectos nuevos (solo si pasan el criterio del mensaje 75), DFF, reproductor en vivo del \texttt{.nava} en Matrix\_Player (vista previa en 4 niveles), la ``pieza de metal'', m\'etodo de exportaci\'on alineado con la filosof\'ia, multiplataforma.
+
+\section{Criterio de fondo (mensaje 75)}
+\textbf{Criterio de fondo (mensaje 75, el que manda):} no es la continuidad matem\'atica sino que \emph{el m\'aster no limite lo que se pueda exportar}. La pregunta de toda definici\'on es: ?`permite exportar a cualquier banda, tasa y precisi\'on, sin techo? Si impone un techo (``el ruido solo llega a 96~kHz''), es in\'util y se descarta. La sierra y la cuadrada valen aunque tengan saltos, porque su informaci\'on es infinita y no limita ninguna exportaci\'on. Lo finito solo es admisible en el \emph{archivo exportado}. La \'unica limitaci\'on aceptada es el tiempo de c\'alculo. Consecuencia: la serie de ``miles de senos hasta una banda'' que \texttt{docs/16} propon\'ia para el ruido queda descartada, y la precisi\'on del c\'alculo debe ser un \emph{par\'ametro} y no un valor fijo del programa (ver \texttt{docs/19}).
+
+\section{Respuestas del autor (mensaje 71)}
+P1: sierra y cuadrada \textbf{se admiten} (infinitos valores, infinita informaci\'on; alineadas con el m\'aster infinito, aunque no sean continuas en sentido estricto). P2: el ruido se \textbf{pospone} (\texttt{docs/03}); se definir\'a con ayuda despu\'es de los cimientos. P3: sin respuesta expl\'icita; se mantiene mi lectura (la serie completa es la definici\'on).
+
+\section{Fases en curso (mensaje 73: 1, 2, 3 y al final 4, de forma continua)}
+\textbf{Fase 1 hecha:} A1 y A2. \textbf{Supuestos mios, reversibles} (el autor respondi\'o solo la primera): ondas = serie completa y el exportador corta (respondido); filtro con corte m\'ovil = ecuaci\'on diferencial resuelta num\'ericamente con tolerancia declarada y rejilla propia; contenido de la v3 = como la v2 sin distorsi\'on ni ruido; GPU = calcula la funci\'on y el lazo del modulador (serial) queda en CPU, un hilo por canal.
+
+\section{Preguntas abiertas para el autor (hist\'orico, antes del mensaje 71)}
+\begin{description}
+  \item[P1] ¿Se admiten formas de LFO con saltos (cuadrada, sierra) o solo funciones continuas (senoidal, triangular)?
+  \item[P2] Sin ruido por muestras ni sumas finitas de senos, ¿cómo quieres el ruido? Opciones: no tener ruido en el maestro (el ruido real ya lo pone el modulador y la naturaleza
+        del formato), o definirlo como un proceso continuo (p.\,ej. una serie infinita con semilla, evaluada con tolerancia declarada).
+  \item[P3] Una suma de armónicos cortada por una \emph{tolerancia declarada} ¿cuenta como continua (es la forma de evaluar una serie infinita) o la consideras finita por concepción?
+        Mi lectura: continua, porque la definición es la serie completa y el corte es solo del cálculo.
+\end{description}
+\end{document}

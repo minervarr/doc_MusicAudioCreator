@@ -1,0 +1,217 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\geometry{margin=2.5cm}
+
+\title{Diseño del primer paso: una pieza real en estéreo\\
+\large musicAudioCreator --- borrador 2, aprobado por el autor el 2026-12-16}
+\author{Claude, con las ideas de Nerio}
+\date{2026-12-16}
+
+\begin{document}
+\maketitle
+
+\section{Qué cambió respecto al borrador 1}
+El autor (mensaje 9) pidió dos cosas desde el inicio: \textbf{estéreo nativo} y
+que el primer entregable sea \textbf{música de verdad}, no un tono suelto:
+un fragmento del \emph{Lacrimosa} del \emph{Réquiem} de Mozart (K.~626),
+reinterpretado con \texttt{.nava}. Este borrador reemplaza al anterior.
+
+\section{Intención}
+Oír un fragmento del \emph{Lacrimosa} hecho enteramente con \texttt{.nava}, en
+estéreo, por el mejor camino que ofrezca el dispositivo. Eso prueba la idea
+completa: una fuente ``vectorial'' de calidad infinita que se traduce a música.
+Aterriza la filosofía \emph{creativa pero realista}: el libro sueña, el código
+suena.
+
+\section{Metas, no metas y anti-metas}
+\subsection*{Metas}
+\begin{itemize}
+  \item \textbf{Estéreo nativo}: el renderizador siempre produce dos canales, y
+        el formato permite colocar cada sonido de izquierda a derecha.
+  \item Un formato \texttt{.nava} (versión 0) con pocas piezas generales que se
+        combinan y se suman: tono, volumen, tiempo, posición, envolvente y
+        armónicos.
+  \item Un renderizador exacto, a cualquier frecuencia de muestreo, sin deriva.
+  \item Un fragmento del \emph{Lacrimosa}, \textbf{transcrito fielmente} a
+        \texttt{.nava}, y escuchado por Matrix\_Player en la UMC204.
+  \item Pruebas automáticas, incluidas las del estéreo.
+\end{itemize}
+\subsection*{No metas (para después)}
+Notación nueva, aplicación gráfica, voz humana, grabaciones, reverberación y
+espacio 3D completo, exportación a DSD, otras plataformas y el libro.
+\subsection*{Anti-metas}
+\begin{itemize}
+  \item Un formato que crece como catálogo de sonidos hechos uno por uno.
+  \item Tiempo guardado como número de muestra o con decimales redondeados.
+  \item Bibliotecas externas o remuestreo escondido.
+  \item Decir que algo es ``fiel'' a Mozart sin que el autor lo haya oído y
+        comparado con la partitura.
+\end{itemize}
+
+\section{Restricciones}
+Solo Linux, C++ con solo la biblioteca estándar, CMake con Ninja y
+\texttt{clangd-ready}. Ningún código del producto antes de aprobar este
+documento. Este proyecto no incluye el motor de audio; el autor lo edita en su
+propia fuente y solo Matrix\_Player lo usa.
+
+\section{Enfoques considerados}
+\begin{enumerate}
+  \item \textbf{Camino delgado completo con la pieza como meta} (elegido): se
+        construye lo mínimo que permita un fragmento musical real, por hitos.
+        Riesgo: el primer formato queda corto y habrá que ampliarlo.
+  \item \textbf{Formato primero, música después}: más pensado, pero no se oye
+        nada y no se descubren los límites reales.
+  \item \textbf{Un tono suelto primero} (borrador 1): lo descartó el autor por
+        ser un ejemplo vago. Se mantiene solo como \emph{punto de control
+        interno} (hito 1), no como entregable.
+\end{enumerate}
+
+\section{Diseño}
+
+\subsection{Estéreo nativo}
+\begin{itemize}
+  \item El renderizador devuelve siempre \textbf{dos canales}, izquierdo y
+        derecho. El motor ya admite de 1 a 8 canales, así que el decodificador
+        anuncia 2.
+  \item Cada sonido tiene una \textbf{posición} de $-1$ (izquierda) a $+1$
+        (derecha). Se reparte con una ley de potencia constante, para que el
+        volumen percibido no cambie al moverlo.
+  \item \textbf{Para el espacio 3D}, el autor propone combinar volúmenes entre
+        izquierda y derecha. Eso da la posición lateral. Para sentir
+        profundidad y altura con audífonos hacen falta además pequeñas
+        diferencias de tiempo entre oídos, filtrado y reverberación. Como en
+        \texttt{.nava} retrasar un sonido es solo desplazar su tiempo con
+        exactitud, esas capas se podrán añadir después sin cambiar el formato.
+        La ``posición'' es una propiedad general pensada para crecer.
+\end{itemize}
+
+\subsection{El formato \texttt{.nava}, versión 0}
+Texto UTF-8. La primera línea es \texttt{NAVA 0}, y los bytes \texttt{NAVA} son
+la firma con la que el motor reconoce el archivo. Boceto (la sintaxis exacta se
+ajusta al construir):
+\begin{Verbatim}[frame=single]
+NAVA 0
+unidad 5/6                      # un pulso dura 5/6 de segundo
+tono inicio=0 duracion=3/2 frecuencia=293.66
+     volumen=-18dB posicion=-0.3
+     armonicos=1:1,2:1/2,3:1/4 envolvente=suave
+\end{Verbatim}
+\begin{itemize}
+  \item \textbf{Tiempo y frecuencia son exactos}: enteros, decimales o
+        fracciones, guardados como fracción. Nunca coma flotante.
+  \item \textbf{Unidad de tiempo} definida por el archivo, para escribir en
+        pulsos en vez de segundos (el \emph{Lacrimosa} está en 12/8).
+  \item \textbf{Armónicos}: un tono es una suma de sinusoides, así que un
+        timbre se construye con las mismas piezas, sin tipos de sonido
+        nuevos. \textbf{Envolvente}: una curva de volumen en el tiempo (sin
+        ella cada nota hace clic y no suena a música).
+  \item Regla única: \emph{el resultado es la suma de todo lo descrito.}
+  \item \textbf{Afinación} (para el autor, y también para el libro): las
+        frecuencias del temperamento igual son irracionales y las de la
+        afinación justa son fracciones exactas. En esta versión se escriben
+        como fracción o decimal exacto; la decisión de fondo queda abierta.
+\end{itemize}
+
+\subsection{El renderizador (biblioteca propia, C++23)}
+Pregunta única: \emph{dame las muestras de la \texttt{n} a la \texttt{m}, de
+ambos canales, a esta frecuencia de muestreo.} Cualquier tramo, en cualquier
+orden, sin estado oculto. La fase de un tono de frecuencia \texttt{p/q} se
+calcula con enteros, \texttt{(p$\cdot$n) mod (q$\cdot f_s$)}, y solo después se
+evalúa el seno, de modo que no hay deriva. Cálculo interno en doble precisión.
+
+\subsection{Enganche con el motor de audio}
+Un decodificador \texttt{.nava} en \texttt{audio\_engine/backends/nava/}
+implementa \texttt{ae::Decoder}, se elige por la firma, y con
+\texttt{onOutputFormat()} sabe la mejor frecuencia y profundidad del dispositivo
+y pide justo eso. Decisión de Claude: como el motor es C++17 y el renderizador
+C++23, el decodificador es un adaptador delgado C++17 que solo conoce una
+cabecera de estilo C, activado con una opción de CMake (apagada por defecto, como
+las de FLAC, MP3 y DSD). Nada se sube a ningún repositorio remoto sin preguntar.
+
+\subsection{Estructura propuesta (se crea tras la aprobación)}
+\begin{Verbatim}[frame=single]
+musicAudioCreator/
+  CMakeLists.txt        (Ninja, exporta comandos para clangd)
+  include/nava/  src/   formato y renderizador
+  tools/nava/           herramienta de línea de órdenes
+  tests/                pruebas sin biblioteca externa
+  examples/             lacrimosa.nava
+  docs/                 documentación .tex
+\end{Verbatim}
+La herramienta \texttt{nava} puede volcar un \texttt{.nava} a un WAV estéreo de
+24 bits, solo como ayuda para comprobar sin el reproductor.
+
+\subsection{La pieza}
+\begin{itemize}
+  \item \textbf{Fragmento elegido por el autor (mensaje 10):} el pasaje más
+        característico, hacia la mitad de la pieza, que se siente como un
+        llanto: primero se calma, luego algo ocurre y vuelve con más fuerza,
+        llora con más fuerza, y por fin se calma. \textbf{Lo que se quiere
+        saber es si se transmite la misma emoción.} Los compases exactos
+        están por identificar con la partitura; el autor describió la forma
+        emocional, no los números. (Los primeros compases, escritos por el
+        propio Mozart, quedan como alternativa de respaldo.)
+  \item \textbf{Transcripción primero, reinterpretación después.} Primero se
+        escriben las notas tal como están; la reinterpretación (timbre,
+        posición, espacio) es lo que \texttt{.nava} permite cambiar luego.
+  \item \textbf{Fuente de las notas:} la partitura de dominio público, o una
+        grabación de referencia que el autor tenga. Claude no inventa ni
+        asume notas de memoria sin comprobar: lo que transcriba de memoria
+        queda marcado como \emph{sin verificar} hasta que el autor lo oiga y
+        lo compare.
+\end{itemize}
+
+\section{Hitos}
+\begin{enumerate}
+  \item \textbf{Punto de control interno:} un tono estéreo recorre toda la
+        cadena y suena. Es la forma más barata de encontrar fallos de la
+        cadena. No es el entregable.
+  \item Las piezas musicales: posición, envolvente, armónicos, unidad de
+        tiempo, varios tonos a la vez.
+  \item El fragmento del \emph{Lacrimosa} transcrito y escuchado.
+\end{enumerate}
+
+\section{Verificación}
+Pruebas con \texttt{assert} y sin marco externo, como \texttt{dsp\_null\_test}:
+\begin{enumerate}
+  \item Un tono renderizado a 44,1 y a 192 kHz coincide con la fórmula exacta.
+  \item No hay deriva: la muestra del segundo $10^6$ coincide con la fórmula.
+  \item Un tramo pedido en trozos distintos da las mismas muestras que de una vez.
+  \item El espectro (una transformada escrita a mano) muestra un solo pico.
+  \item Dos tonos se suman exactamente.
+  \item \textbf{Estéreo:} en posición $-1$ todo sale por la izquierda y nada por
+        la derecha; en $+1$ al revés; en $0$ ambos son iguales; la potencia
+        total no cambia al mover un sonido.
+\end{enumerate}
+
+\section{Criterio de éxito}
+El autor abre \texttt{examples/lacrimosa.nava} en Matrix\_Player y lo oye en
+estéreo por la UMC204 a la frecuencia más alta que anuncie, reconoce la pieza y
+confirma por oído y partitura que las notas son correctas. Todas las pruebas
+pasan, y se anota el tamaño real del archivo.
+
+\section{Decisiones de Claude para que el autor las revise}
+\begin{itemize}
+  \item Identificar los compases del ``llanto'' que describió el autor, y
+        transcribirlos; si hay duda, preguntar con la partitura delante.
+  \item Primero una transcripción fiel, luego la reinterpretación.
+  \item Ley de potencia constante para la posición.
+  \item Unidad de tiempo en el archivo; armónicos y envolvente como piezas
+        generales; sin recorte y con aviso si la suma excede el máximo.
+  \item Formato de texto; sintaxis de las palabras clave.
+  \item Adaptador C++17 con cabecera tipo C.
+  \item Crear un repositorio git con \texttt{git\_wrapper} al crear la
+        estructura (hoy el proyecto no es un repositorio).
+\end{itemize}
+
+\section{Lo que queda para quien construya}
+La sintaxis exacta, los mensajes de error del lector (con línea y columna), el
+redondeo y el ruido al pasar a la profundidad del dispositivo, y los detalles
+del WAV de ayuda.
+
+\end{document}

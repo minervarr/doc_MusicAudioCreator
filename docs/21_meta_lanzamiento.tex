@@ -1,0 +1,85 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry,longtable,array,fancyvrb,fvextra}
+\geometry{margin=2.2cm}
+\title{Meta de lanzamiento: la máxima fidelidad, lista para lanzar}
+\author{Proyecto del autor (Nerio); redacta Claude a pedido del mensaje 89}
+\date{Creado el 2026-12-17T15:54:13Z; corregido el 2026-12-17T15:59:02Z por el mensaje 90 (el DSD primero, sin modo borrador)}
+\begin{document}\maketitle
+
+\section*{Para qué sirve}
+El autor pidió (mensaje 89) un texto completo que defina la meta, para pegarlo en el comando de meta (\texttt{/goal}) y que el trabajo
+quede \emph{en modo lanzamiento}, con cada detalle cuidado. La meta se resume en la idea del autor: tenemos la curva ideal (el
+\texttt{.nava}); cada exportación es un papel cuadriculado (tasa y bits); hay que dibujar la curva lo más fiel posible con los cuadraditos
+que haya. Todo método que acerque el archivo a la curva ideal es bienvenido; el tiempo no se recorta cuando la calidad lo pide.
+
+\section*{Decisiones que tomo con ese criterio (mensaje 89: ``tú tienes que pensar cuál es la solución más apropiada'')}
+\begin{enumerate}
+  \item \textbf{El borde de la banda lo decide la medida, no una opinión.} Para PCM, lo más fiel que cabe en la cuadrícula es la curva
+  ideal pasada por un filtro pasabajos perfecto en la mitad de la tasa (lo que el conversor reconstruye sin error). Se construye una
+  \emph{referencia independiente} que calcula eso por fuerza bruta (lenta, en alta precisión), y se elige el método de corte que más se le
+  acerque; ni el corte abrupto de hoy (deja saltos medidos, \texttt{docs/01}) ni un 2~\% puesto a ojo. Para DSD y toda exportación con
+  núcleo mayor que 0 no hace falta banda de formato: el núcleo ya promedia la curva sobre la ventana de cada bit, así que se suman los
+  armónicos hasta que su aporte, tras la atenuación exacta del propio núcleo, quede por debajo de la precisión declarada; así ningún
+  salto supera esa precisión.
+  \item \textbf{Primero el archivo fiel, después la velocidad, con los mismos bits} (lo pide el mensaje 89). Cada número exportado se
+  define como el valor exacto de la función redondeado en una cuadrícula declarada. La \emph{referencia} lo calcula con la precisión
+  necesaria para saber con certeza hacia dónde redondea (redondeo certificado). Toda optimización (hilos, GPU, tablas, solapamientos)
+  debe dar \textbf{los mismos bits, uno por uno}; donde no pueda garantizarlo para un valor, ese valor se recalcula por el camino de
+  referencia. Consecuencia: los caminos rápidos de hoy (GPU doble-simple, \texttt{--gpu-rapido}, tablas de anclas interpoladas) no son idénticos bit a
+  bit: \textbf{se eliminan} si no pueden hacerse idénticos (mensaje 90: una optimización que ahorra tiempo pero altera la calidad es
+  ``completamente aborrecible'').
+  \item \textbf{El DSD primero} (mensaje 90). El primer entregable es un DSD completamente fiel, sin importar cuánto tarde: el archivo
+  confiable contra el que se comparan todas las optimizaciones del DSD. El PCM sigue el mismo método después.
+  \item \textbf{El formato CD no es un modo especial} (mensaje 90). Es una exportación fiel más (16 bits, 44,1~kHz) que, por tener menos
+  precisión, sale naturalmente más rápida. No hay \texttt{--borrador} ni atajos.
+\end{enumerate}
+
+\section*{Texto para pegar en \texttt{/goal}}
+\begin{Verbatim}[breaklines=true,breaksymbol=,breakanywhere=true]
+META: musicAudioCreator listo para lanzar (version 1.0) con la MAXIMA FIDELIDAD. Todo en espanol, sin preguntarme lo ya respondido (revisa docs/02, docs/01, docs/19, docs/21 antes de preguntar); avisame antes de cada fase lo que decidiste. La meta se cumple solo cuando TODO esto es verdad y esta comprobado con una prueba que lo mide (no supuesto):
+
+1. DSD FIEL DE REFERENCIA, PRIMERO. "nava exportar --dsd N" produce un DSD completamente fiel, sin importar cuanto tarde: la entrada del modulador en cada bit es la integral exacta de la funcion COMPLETA del .nava contra el nucleo (todos los armonicos hasta que su aporte quede bajo la precision declarada; ninguna banda de formato ni salto por encima de esa precision), con redondeo certificado (la precision del calculo alcanza para saber con certeza cada valor que entra al lazo); la aritmetica del lazo queda fijada y declarada. Validado contra un oraculo INDEPENDIENTE de alta precision (otro lenguaje, otra aritmetica) para tonos clasicos y sintesis continua, a DSD64, DSD128 y DSD256. Ese archivo es la referencia de toda optimizacion del DSD.
+
+2. PCM FIEL. Mismo metodo para el PCM: cada muestra es el valor exacto redondeado con certeza en la cuadricula del formato; el borde de banda es el que mas se acerca a la curva ideal pasada por un pasabajos perfecto, elegido MIDIENDO contra una referencia de fuerza bruta. El formato CD (16/44100) es una exportacion fiel mas, sin modo especial.
+
+3. OPTIMIZAR SIN TOCAR LA CALIDAD. Toda optimizacion (hilos, GPU, tablas, solapamientos) da los MISMOS BITS que la referencia, uno por uno: una prueba compara la huella SHA-256 de la referencia y de la optimizada de la v1 y la v3 en DSD64, DSD128, DSD256, PCM 16/44100 con dither, 24/96000, 32/192000, DXD f32 y f64 a 352800 y entero de 64 bits. Una optimizacion que ahorre tiempo pero cambie un solo bit se ELIMINA del codigo (hoy: --gpu-rapido, la GPU doble-simple y las tablas de anclas interpoladas, salvo que se hagan identicas).
+
+4. FORMATOS. PCM entero de cualquier ancho y tasa, flotante 32 y 64, preajuste DXD (352800 Hz), DSD nativo a cualquier multiplo de 44100 en DSF y DFF (jamas desde PCM). Cabeceras validadas por pruebas; cada archivo lo abre Matrix_Player.
+
+5. NADA SE DESTRUYE. Sin recorte, normalizacion, compresion ni limitador; solo una ganancia constante, declarada y reversible, decidida con el pico de la funcion continua; dither solo en PCM entero de 20 bits o menos; el DSD termina con salida real del lazo; lazo DSD estable comprobado en la pieza entera.
+
+6. CAMINO AL DISPOSITIVO (criterio de lanzamiento del mensaje 36). Matrix_Player reproduce el .nava y los archivos exportados a la maxima calidad que admita el dispositivo (PCM sin alterar, DSD nativo o DoP), y pausa con aviso visible si falta reserva; nunca corrompe el sonido. Se edita el motor en su fuente, sin push a ningun remoto.
+
+7. AVISOS HONESTOS. Antes de exportar el programa muestra la calidad que lograra, el tiempo estimado y su razon frente a la musica, y los limites del equipo y del formato; el manual docs/13 lo explica todo, al dia, para un usuario no tecnico.
+
+8. PAQUETE. Un paquete .zst que un usuario no tecnico instala y usa sin sudo ni comandos raros, probado en un entorno limpio.
+
+9. CIERRE. ninja check pasa en debug y en release sin avisos del compilador ni de clangd-ready; la v1 y la v3 de la Lacrimosa exportadas en modo fiel a todos los formatos del punto 3, con sus informes y huellas, listas para MI escucha (la escucha es mia, no de Claude); documentacion al dia (docs/01, docs/02, docs/13, docs/19, docs/21, linea de tiempo, CLAUDE.md) y python3 -I tools/cierre.py sin avisos. Ningun commit sin que yo lo pida.
+
+Reglas que no se tocan: todo continuo en el master (docs/11, msgs 57, 69, 75), nada de bibliotecas externas, DSD nunca desde PCM, ninguna optimizacion que cambie la calidad (msg 90), fechas ISO 8601 UTC con Z, Homo sapiens sapiens, documentar cada paso (msg 31).
+\end{Verbatim}
+
+\section*{Notas}
+\begin{itemize}
+  \item La escucha final es del autor; la meta deja todo \emph{listo para} esa escucha y no la da por hecha.
+  \item El punto 3 es la regla de los mensajes 89 y 90: la referencia fiel se hace primero y sin mirar el tiempo; las optimizaciones vienen después
+  y solo valen si reproducen sus bits exactos.
+  \item La meta de velocidad $\ge$1:1 de \texttt{docs/11} pasa a ser informativa: el mensaje 89 dice que el tiempo no se recorta si la
+  calidad lo vale. Se sigue midiendo y avisando.
+\end{itemize}
+\section*{Mensaje 92 (2026-12-18T00:39:49Z)}
+El autor: ``lets avoid phase 6 now''. El punto 6 (camino al dispositivo: Matrix\_Player reproduce a la m\'axima calidad y
+pausa con aviso si falta reserva) queda \textbf{aplazado}: no se trabaja ahora y no bloquea el resto de la meta. Sigue siendo
+criterio de lanzamiento (mensaje 36) hasta que el autor diga otra cosa. Lo ya hecho en Matrix\_Player (la sonda que abre cada
+archivo, punto 4) se queda.
+
+\section*{Meta retirada (2026-12-18T01:12:25Z, mensaje 96)}
+El autor borr\'o la meta con \texttt{/goal clear} y detuvo la cola de exportaciones DSD (mensaje 95: no espera las horas que
+faltan en este equipo). Estado al retirarla: fases 1, 2, 4, 5, 7 y 8 hechas; fase 3 sin empezar; fase 6 aplazada (msg 92);
+exportaciones finales s\'olo v1 DSD64 (\texttt{ee40d52e...}); v3 DSD64 reanudable al 32~\%. El texto queda como registro y
+para retomarla.
+
+\end{document}

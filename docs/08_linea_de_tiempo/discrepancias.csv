@@ -1,0 +1,6 @@
+tema,fuentes,resolucion
+Mensaje 13 incompleto,En docs/02 el mensaje 13 solo tenía su segunda frase; la primera (``¿qué versión sería perfecta para ti?'') y tres mensajes de la 1.a sesión no estaban guardados.,Resuelto el 04:32 UTC: recuperados del registro y añadidos a docs/02.
+Primer mensaje antes de las 2026-12-16T02:51Z,"La nota idea.md de la herramienta es de las 2026-12-16T01:49Z, anterior a la primera sesión registrada.",Pendiente: preguntar al autor si hubo trabajo anterior. No se leyó su contenido.
+Qué es ``fiel'',La transcripción se leyó de la edición de Andre con apoyo de la partitura coral moderna; nadie la ha oído ni cotejado.,Pendiente: escucha del autor. Dudas conocidas: violin I c.1 grupo 4 (do6 con posible becuadro); organo supuesto = bajo; tenor del c.4.
+Cambios sin commit,Los cambios en Matrix_Player y audio_engine no están commiteados; git_wrapper commit agregaria también el PKGBUILD y un PDF del autor.,Pendiente: decisión del autor.
+Hora de la prueba de Matrix_Player,No quedó una marca de tiempo propia; se sitúa entre 2026-12-16T04:12:48Z y 2026-12-16T04:13:36Z.,Aproximada; la salida de la prueba está en el registro de la sesión.

@@ -1,0 +1,539 @@
+#include "synthesis.hh"
+#ifdef NAVA_HAS_GPU
+#include "gpu_synth.hh"
+#else
+namespace nava::detail { struct GpuBatch { std::uint32_t copies = 1; std::vector<float> rf, tab; std::vector<std::uint32_t> ri, jobs; std::size_t count = 0; };
+ inline void to_ds(double, float*) {} }
+#endif
+
+#include "detail.hh"
+
+#include <algorithm>
+#include <stdexcept>
+#include <cmath>
+#include <complex>
+#include <numbers>
+
+namespace nava::detail {
+namespace {
+const double kPi = std::numbers::pi;
+const double kTwoPi = 2.0 * std::numbers::pi;
+using Cx = std::complex<double>;
+
+double lfo_value(LfoShape s, double phase) {
+    const double p = phase - std::floor(phase);
+    switch (s) {
+        case LfoShape::Sine: return std::sin(kTwoPi * p);
+        case LfoShape::Triangle: return 4.0 * std::fabs(p - 0.5) - 1.0;
+        case LfoShape::Square: return p < 0.5 ? 1.0 : -1.0;
+        case LfoShape::Saw: return 2.0 * p - 1.0;
+    }
+    return 0.0;
+}
+
+double sinc(double x) { return x == 0.0 ? 1.0 : std::sin(kPi * x) / (kPi * x); }
+double dsinc(double x) {
+    const double px = kPi * x;
+    if (std::fabs(px) < 1e-2) return -kPi * px / 3.0 + kPi * px * px * px / 30.0;
+    return (px * std::cos(px) - std::sin(px)) / (kPi * x * x);
+}
+
+const double kGlX[4] = {0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363};
+const double kGlW[4] = {0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763};
+
+// Second-order response at angular frequency w (rad/s), cutoff w0, quality q.
+Cx response(FilterKind k, double w, double w0, double q) {
+    if (k == FilterKind::None) return Cx(1.0, 0.0);
+    const Cx den(w0 * w0 - w * w, w * w0 / q);
+    switch (k) {
+        case FilterKind::LowPass: return Cx(w0 * w0, 0.0) / den;
+        case FilterKind::HighPass: return Cx(-w * w, 0.0) / den;
+        case FilterKind::BandPass: return Cx(0.0, w * w0 / q) / den;
+        default: return Cx(1.0, 0.0);
+    }
+}
+}  // namespace
+
+SynthTone::SynthTone(const Tone& t, double tone_dur) : tone_(t), s_(t.synth), dur_(tone_dur) {
+    gain0_ = std::pow(10.0, t.volume_db / 20.0);
+    pan_l_ = std::cos((t.position + 1.0) * kPi / 4.0); pan_r_ = std::sin((t.position + 1.0) * kPi / 4.0);
+    const double end = tone_dur + to_double(t.envelope.release);
+    double lfo_max = 0.0;
+    for (const Modulator& m : s_.mods) {
+        has_pitch_ |= m.dest == Dest::Pitch; has_cut_ |= m.dest == Dest::Cutoff; has_width_ |= m.dest == Dest::Width;
+        has_vol_ |= m.dest == Dest::Volume; has_pan_ |= m.dest == Dest::Position;
+        if (m.is_lfo) {
+            if (m.shape != LfoShape::Sine && m.frequency > 0)
+                for (double x = 0.0; x <= end; x += 0.5 / m.frequency) specials_.push_back(x);
+            lfo_max = std::max(lfo_max, m.frequency);
+        } else {
+            const double a = to_double(m.env.attack), d = to_double(m.env.decay), r = to_double(m.env.release);
+            for (double x : {0.0, std::min(a, dur_), std::min(a + d, dur_), dur_, dur_ + r}) specials_.push_back(x);
+        }
+    }
+    std::sort(specials_.begin(), specials_.end());
+    if (has_pitch_) {
+        // own grid in TIME (never the export rate): fine enough that a cubic Hermite of the integral is exact to ~1e-17
+        grid_ = std::ldexp(1.0, -14);
+        while (lfo_max * grid_ > 0.02) grid_ /= 2.0;
+        const std::size_t n = static_cast<std::size_t>(end / grid_) + 3;
+        j_.assign(n + 1, 0.0); g_.assign(n + 1, 0.0);
+        auto g = [&](double x) { return std::exp2(mod_sum(Dest::Pitch, x) / 1200.0); };
+        for (std::size_t i = 0; i <= n; ++i) g_[i] = g(static_cast<double>(i) * grid_);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double a = static_cast<double>(i) * grid_, b = a + grid_;
+            std::vector<double> cuts{a};
+            for (double sp : specials_) if (sp > a && sp < b) cuts.push_back(sp);
+            cuts.push_back(b);
+            double acc = 0.0;
+            for (std::size_t c = 0; c + 1 < cuts.size(); ++c) {
+                const double ctr = 0.5 * (cuts[c] + cuts[c + 1]), hw = 0.5 * (cuts[c + 1] - cuts[c]);
+                // sub-intervals so that a fast LFO is resolved by the 8-point rule
+                const int div = std::max(1, static_cast<int>(std::ceil(lfo_max * 2 * kPi * (2 * hw) / 2.0)));
+                const double sh = hw / div;
+                for (int dv = 0; dv < div; ++dv) {
+                    const double cc = ctr - hw + (2 * dv + 1) * sh;
+                    for (int q = 0; q < 4; ++q) acc += sh * kGlW[q] * (g(cc - sh * kGlX[q]) + g(cc + sh * kGlX[q]));
+                }
+            }
+            j_[i + 1] = j_[i] + acc;
+        }
+    }
+}
+
+double SynthTone::mod_sum(Dest d, double tau) const {
+    double v = 0.0;
+    for (const Modulator& m : s_.mods) {
+        if (m.dest != d) continue;
+        v += m.depth * (m.is_lfo ? lfo_value(m.shape, m.frequency * tau) : envelope_level(m.env, tau, dur_));
+    }
+    return v;
+}
+
+double SynthTone::phase_cycles(double tau) const {
+    const double f0 = to_double(tone_.frequency);
+    if (!has_pitch_) return f0 * tau;
+    const double x = tau / grid_;
+    std::size_t i = static_cast<std::size_t>(std::max(0.0, std::floor(x)));
+    if (i + 1 >= j_.size()) i = j_.size() - 2;
+    const double s = x - static_cast<double>(i);
+    const double h00 = (1 + 2 * s) * (1 - s) * (1 - s), h10 = s * (1 - s) * (1 - s), h01 = s * s * (3 - 2 * s), h11 = s * s * (s - 1);
+    return f0 * (h00 * j_[i] + h10 * grid_ * g_[i] + h01 * j_[i + 1] + h11 * grid_ * g_[i + 1]);
+}
+
+double SynthTone::gain(double tau) const { return has_vol_ ? gain0_ * std::pow(10.0, mod_sum(Dest::Volume, tau) / 20.0) : gain0_; }
+
+double SynthTone::gain_slope(double tau) const {
+    if (!has_vol_) return 0.0;
+    const double d = 1e-7;
+    return (gain(tau + d) - gain(tau - d)) / (2.0 * d);
+}
+
+void SynthTone::pan(double tau, double& gl, double& gr) const {
+    if (!has_pan_) { gl = pan_l_; gr = pan_r_; return; }
+    const double pos = std::clamp(tone_.position + mod_sum(Dest::Position, tau), -1.0, 1.0);
+    const double th = (pos + 1.0) * kPi / 4.0;
+    gl = std::cos(th); gr = std::sin(th);
+}
+
+double SynthTone::osc(double tau, double band_hz, int k, double T, double e, double beta) const {
+    const double f0 = to_double(tone_.frequency);
+    const double pr = has_pitch_ ? std::exp2(mod_sum(Dest::Pitch, tau) / 1200.0) : 1.0;
+    const double fc = has_cut_ ? s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau)) : s_.cutoff_hz;
+    const double q = std::max(s_.resonance, 0.5);
+    const double w0 = kTwoPi * std::clamp(fc, 5.0, 1e9);
+    const double width = has_width_ ? std::clamp(s_.width + mod_sum(Dest::Width, tau), 0.05, 0.95) : s_.width;
+    const double phase0 = phase_cycles(tau);
+    const int U = std::max(1, s_.unison);
+    const double norm = 1.0 / std::sqrt(static_cast<double>(U));
+    const bool filt = s_.filter != FilterKind::None;
+
+    // first-order integral of a slowly varying coefficient C(t) = e(t) H(t) against the symmetric kernel:
+    //   C S(f) - i S'(f) (beta H + e H')   (S = sinc^k, S' its derivative in omega); k = 0 is just e H.
+    const bool sweep = has_cut_ && k > 0 && filt;
+    const double dt_h = 1e-7;
+    const double w0p = sweep ? kTwoPi * std::clamp(s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau + dt_h)), 5.0, 1e9) : 0.0;
+    const double w0m = sweep ? kTwoPi * std::clamp(s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau - dt_h)), 5.0, 1e9) : 0.0;
+    auto coefficient = [&](double f) {
+        const Cx H = filt ? response(s_.filter, kTwoPi * f, w0, q) : Cx(1.0, 0.0);
+        if (k == 0) return H * e;
+        const double x = f * T;
+        const double sc = sinc(x);
+        const double S = std::pow(sc, k);
+        const double dS = k * std::pow(sc, k - 1) * dsinc(x) * T / kTwoPi;
+        Cx dH(0.0, 0.0);
+        if (sweep) dH = (response(s_.filter, kTwoPi * f, w0p, q) - response(s_.filter, kTwoPi * f, w0m, q)) / (2.0 * dt_h);
+        return H * (e * S) + Cx(0.0, -dS) * (H * beta + dH * e);
+    };
+
+    double total = 0.0;
+    for (int c = 0; c < U; ++c) {
+        const double cents = U == 1 ? 0.0 : -s_.detune_cents + 2.0 * s_.detune_cents * c / (U - 1);
+        const double ratio = std::exp2(cents / 1200.0);
+        const double off = c == 0 ? 0.0 : std::fmod(c * 0.6180339887498949, 1.0);
+        const long double cyc = static_cast<long double>(ratio) * phase0 + off;
+        const double ph = static_cast<double>(cyc - std::floor(cyc));
+        const double fi = f0 * ratio * pr;  // instantaneous fundamental of this copy
+        double nmax = std::floor((band_hz - 1e-9) / fi);
+        if (s_.wave == Wave::Sine) nmax = std::min(nmax, 1.0);
+        const long nmx = static_cast<long>(std::clamp(nmax, 0.0, 4.0e6));
+        const Cx z1 = std::polar(1.0, kTwoPi * ph);
+        Cx z = z1, wd = std::polar(1.0, kTwoPi * width), wz = wd;
+        double part = 0.0;
+        for (long n = 1; n <= nmx; ++n) {
+            if ((n & 31) == 0) {  // re-seed the recurrences: error stays at a few ulp for any number of harmonics
+                z = std::polar(1.0, kTwoPi * std::fmod(static_cast<double>(n) * ph, 1.0));
+                wz = std::polar(1.0, kTwoPi * std::fmod(static_cast<double>(n) * width, 1.0));
+            }
+            double A = 0.0, B = 0.0;
+            switch (s_.wave) {
+                case Wave::Sine: B = 1.0; break;
+                case Wave::Saw: B = -2.0 / (kPi * static_cast<double>(n)); break;
+                case Wave::Square:
+                    A = 2.0 * wz.imag() / (kPi * static_cast<double>(n));
+                    B = 2.0 * (1.0 - wz.real()) / (kPi * static_cast<double>(n));
+                    break;
+                case Wave::Triangle:
+                    if (n & 1) A = 8.0 / (kPi * kPi * static_cast<double>(n) * static_cast<double>(n));
+                    break;
+            }
+            if (A != 0.0 || B != 0.0) {
+                const double f = fi * static_cast<double>(n);
+                part += std::imag(Cx(B, A) * coefficient(f) * z);
+            }
+            z *= z1; wz *= wd;
+        }
+        if (s_.wave == Wave::Square) {  // the series has a constant term 2d - 1; it only passes a low-pass
+            part += (2.0 * width - 1.0) * coefficient(0.0).real();
+        }
+        total += part * norm;
+    }
+    if (s_.sub > 0.0) {
+        const double fsub = 0.5 * f0 * pr;
+        if (fsub < band_hz) {
+            const long double cyc = 0.5L * phase0;
+            const double ph = static_cast<double>(cyc - std::floor(cyc));
+            total += s_.sub * std::imag(coefficient(fsub) * std::polar(1.0, kTwoPi * ph));
+        }
+    }
+    return total;
+}
+
+
+namespace {
+struct AnchorTable {
+    // per copy: complex P and Q for harmonics 1..n, the constant term, and the instantaneous fundamental
+    std::vector<Cx> p, q;      // [copy * stride + n]
+    std::vector<double> dc;    // per copy
+    std::vector<double> fi;    // per copy
+    Cx sub_p, sub_q;
+    double sub_f = 0.0;
+};
+}  // namespace
+
+void SynthTone::osc_block(double tau0, double dtau, std::size_t count, double band_hz, int k, double T,
+                          const double* e, const double* beta, double* out) const {
+    BlockHandle h;
+    osc_block_begin(tau0, dtau, count, band_hz, k, T, e, beta, out, h);
+    osc_block_end(h);
+}
+
+void SynthTone::osc_block_end(BlockHandle& h) const {
+#ifdef NAVA_HAS_GPU
+    if (!h.pending) return;
+    std::vector<float> res; std::string err;
+    if (!gpu_->wait(h.pending, res, err)) throw std::runtime_error("GPU: " + err);
+    for (std::size_t m = 0; m < h.idx.size(); ++m)
+        for (std::size_t q = 0; q < GpuSynth::kParts; ++q)
+            h.out[h.idx[m]] += static_cast<double>(res[2 * (m * GpuSynth::kParts + q)]) + static_cast<double>(res[2 * (m * GpuSynth::kParts + q) + 1]);
+    h.pending.reset();
+#else
+    (void)h;
+#endif
+}
+
+std::vector<std::pair<double, double>> SynthTone::band_steps(double band_hz) const {
+    std::vector<std::pair<double, double>> out;
+    if (!has_pitch_) return out;   // constant pitch: a constant number of harmonics
+    const int U = std::max(1, s_.unison);
+    const double f0 = to_double(tone_.frequency);
+    std::vector<double> ratio(U);
+    for (int c = 0; c < U; ++c) ratio[c] = std::exp2((U == 1 ? 0.0 : -s_.detune_cents + 2.0 * s_.detune_cents * c / (U - 1)) / 1200.0);
+    auto harmonics = [&](double fi) {   // the same rule as nlimit in osc_block_begin
+        double nm = std::floor((band_hz - 1e-9) / fi);
+        if (s_.wave == Wave::Sine) nm = std::min(nm, 1.0);
+        return static_cast<long>(std::clamp(nm, 0.0, 4.0e6));
+    };
+    const double end = dur_ + to_double(tone_.envelope.release), dt = 0.5 * grid_;
+    std::vector<long> prev(static_cast<std::size_t>(U) + 1), cur(prev.size());
+    for (std::size_t k = 0;; ++k) {
+        const double tau = static_cast<double>(k) * dt;
+        const double pr = std::exp2(mod_sum(Dest::Pitch, tau) / 1200.0);
+        for (int c = 0; c < U; ++c) cur[static_cast<std::size_t>(c)] = harmonics(f0 * ratio[static_cast<std::size_t>(c)] * pr);
+        cur[static_cast<std::size_t>(U)] = (s_.sub > 0.0 && 0.5 * f0 * pr < band_hz) ? 1 : 0;
+        if (k > 0 && cur != prev) {
+            const double a = tau - dt;
+            if (!out.empty() && a <= out.back().second) out.back().second = tau; else out.emplace_back(a, tau);
+        }
+        prev = cur;
+        if (tau > end) break;
+    }
+    return out;
+}
+
+void SynthTone::osc_block_begin(double tau0, double dtau, std::size_t count, double band_hz, int k, double T,
+                                const double* e, const double* beta, double* out, BlockHandle& handle) const {
+    const int U = std::max(1, s_.unison);
+    const double f0 = to_double(tone_.frequency);
+    const double norm = 1.0 / std::sqrt(static_cast<double>(U));
+    const bool filt = s_.filter != FilterKind::None;
+    const double q_res = std::max(s_.resonance, 0.5);
+    std::vector<double> ratio(U), off(U);
+    for (int c = 0; c < U; ++c) {
+        const double cents = U == 1 ? 0.0 : -s_.detune_cents + 2.0 * s_.detune_cents * c / (U - 1);
+        ratio[c] = std::exp2(cents / 1200.0);
+        off[c] = c == 0 ? 0.0 : std::fmod(c * 0.6180339887498949, 1.0);
+    }
+    // number of table harmonics for a given instantaneous fundamental
+    auto nlimit = [&](double fi) {
+        double nm = std::floor((band_hz - 1e-9) / fi);
+        if (s_.wave == Wave::Sine) nm = std::min(nm, 1.0);
+        return static_cast<long>(std::clamp(nm, 0.0, 4.0e6));
+    };
+    auto build = [&](double tau, long ntab, AnchorTable& tb) {
+        const std::size_t stride = static_cast<std::size_t>(ntab) + 1;
+        tb.p.assign(stride * U, Cx(0.0)); tb.q.assign(stride * U, Cx(0.0)); tb.dc.assign(U, 0.0); tb.fi.assign(U, 0.0);
+        const double pr = has_pitch_ ? std::exp2(mod_sum(Dest::Pitch, tau) / 1200.0) : 1.0;
+        const double fc = has_cut_ ? s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau)) : s_.cutoff_hz;
+        const double w0 = kTwoPi * std::clamp(fc, 5.0, 1e9);
+        const double dt_h = 1e-7;
+        const bool sweep = has_cut_ && k > 0 && filt;
+        const double w0p = sweep ? kTwoPi * std::clamp(s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau + dt_h)), 5.0, 1e9) : 0.0;
+        const double w0m = sweep ? kTwoPi * std::clamp(s_.cutoff_hz * std::exp2(mod_sum(Dest::Cutoff, tau - dt_h)), 5.0, 1e9) : 0.0;
+        const double width = has_width_ ? std::clamp(s_.width + mod_sum(Dest::Width, tau), 0.05, 0.95) : s_.width;
+        // P = H S - i S' H',  Q = -i S' H  (coefficient = e P + beta Q)
+        auto pq = [&](double f, Cx& P, Cx& Q) {
+            const Cx H = filt ? response(s_.filter, kTwoPi * f, w0, q_res) : Cx(1.0, 0.0);
+            if (k == 0) { P = H; Q = Cx(0.0); return; }
+            const double x = f * T, sc = sinc(x);
+            double sk1 = 1.0; for (int q = 1; q < k; ++q) sk1 *= sc;
+            const double S = sk1 * sc, dS = k * sk1 * dsinc(x) * T / kTwoPi;
+            Cx dH(0.0);
+            if (sweep) dH = (response(s_.filter, kTwoPi * f, w0p, q_res) - response(s_.filter, kTwoPi * f, w0m, q_res)) / (2.0 * dt_h);
+            P = H * S + Cx(0.0, -dS) * dH;
+            Q = Cx(0.0, -dS) * H;
+        };
+        for (int c = 0; c < U; ++c) {
+            const double fi = f0 * ratio[c] * pr;
+            tb.fi[c] = fi;
+            Cx wd = std::polar(1.0, kTwoPi * width), wz = wd;
+            for (long n = 1; n <= ntab; ++n) {
+                if ((n & 31) == 0) wz = std::polar(1.0, kTwoPi * std::fmod(static_cast<double>(n) * width, 1.0));
+                double A = 0.0, B = 0.0;
+                const double dn = static_cast<double>(n);
+                switch (s_.wave) {
+                    case Wave::Sine: B = 1.0; break;
+                    case Wave::Saw: B = -2.0 / (kPi * dn); break;
+                    case Wave::Square: A = 2.0 * wz.imag() / (kPi * dn); B = 2.0 * (1.0 - wz.real()) / (kPi * dn); break;
+                    case Wave::Triangle: if (n & 1) A = 8.0 / (kPi * kPi * dn * dn); break;
+                }
+                wz *= wd;
+                if (A == 0.0 && B == 0.0) continue;
+                Cx P, Q;
+                pq(fi * dn, P, Q);
+                tb.p[c * stride + n] = Cx(B, A) * P * norm;
+                tb.q[c * stride + n] = Cx(B, A) * Q * norm;
+            }
+            if (s_.wave == Wave::Square) { Cx P, Q; pq(0.0, P, Q); tb.dc[c] = (2.0 * width - 1.0) * P.real() * norm; }
+        }
+        if (s_.sub > 0.0) {
+            tb.sub_f = 0.5 * f0 * pr;
+            Cx P, Q; pq(tb.sub_f, P, Q);
+            tb.sub_p = P * s_.sub; tb.sub_q = Q * s_.sub;
+        }
+    };
+
+    AnchorTable ta, tb, tm, tq, prev;
+    std::vector<Cx> p1, p2;
+    std::vector<double> dc1, dc2;
+    double prev_tau = -1.0;
+    bool prev_ok = false;
+    GpuBatch batch; batch.copies = static_cast<std::uint32_t>(U); batch.fast = gpu_fast_;
+    std::vector<std::size_t> batch_index;
+    std::size_t i = 0;
+    while (i < count) {
+        const double tau_i = tau0 + static_cast<double>(i) * dtau;
+        // the interval starts at the end of the previous one when they touch (its table is already built), else at the current bit
+        auto up = std::upper_bound(specials_.begin(), specials_.end(), tau_i);
+        // ... and only if no corner of a modulator lies between that end and this bit (the interval would straddle it)
+        const bool reuse = prev_ok && prev_tau <= tau_i && tau_i - prev_tau < 1.5 * dtau && (up == specials_.begin() || *(up - 1) < prev_tau);
+        double tau_a = reuse ? prev_tau : tau_i, tau_b = tau_a + anchor_;
+        // an interval never straddles a corner of a modulator: it is split there and each side is evaluated one-sided
+        if (up != specials_.end()) tau_b = std::min(tau_b, *up);
+        if (tau_b <= tau_a) tau_b = tau_a + anchor_;
+        const double side = 1e-9;
+        const bool a_special = !reuse && up != specials_.begin() && std::fabs(*(up - 1) - tau_a) < 1e-12;
+        bool b_special = std::binary_search(specials_.begin(), specials_.end(), tau_b);
+        // table size: enough harmonics for the lowest fundamental over the interval
+        // lowest instantaneous fundamental possible (every pitch modulator at its extreme): harmonics needed in the tables
+        double extreme = 0.0;
+        for (const Modulator& m : s_.mods) if (m.dest == Dest::Pitch) extreme += std::fabs(m.depth);
+        const double fmin = f0 * ratio[0] * std::exp2(-extreme / 1200.0) * 0.9999;
+        (void)side;
+        const long ntab = nlimit(fmin) + 2;
+        // the interval is halved until the linear interpolation of every coefficient is within the declared tolerance:
+        // the deviation of the midpoint from the chord IS the interpolation error (kAnchorTol, relative to the largest term)
+        if (reuse) ta = prev; else build(a_special ? tau_a + side : tau_a, ntab, ta);
+        build(b_special ? tau_b - side : tau_b, ntab, tb);
+        bool restart = false;
+        // Quadratic model through the tables at 0, 1/2 and 1 of the interval. Its error is checked at 1/4 (where the error of a
+        // quadratic through those nodes is, to 2 %%, at its largest): a fourth table, built here and reused when the interval is halved.
+        build(0.5 * (tau_a + tau_b), ntab, tm);
+        build(0.75 * tau_a + 0.25 * tau_b, ntab, tq);
+        for (int refine = 0;; ++refine) {
+            double dev = 0.0, mag = 0.0;
+            for (std::size_t j = 0; j < ta.p.size(); ++j) {
+                dev = std::max(dev, std::abs(tq.p[j] - (0.375 * ta.p[j] + 0.75 * tm.p[j] - 0.125 * tb.p[j])));
+                mag = std::max(mag, std::abs(ta.p[j]));
+            }
+            for (std::size_t c = 0; c < ta.dc.size(); ++c) dev = std::max(dev, std::fabs(tq.dc[c] - (0.375 * ta.dc[c] + 0.75 * tm.dc[c] - 0.125 * tb.dc[c])));
+            if (s_.sub > 0.0) dev = std::max(dev, std::abs(tq.sub_p - (0.375 * ta.sub_p + 0.75 * tm.sub_p - 0.125 * tb.sub_p)));
+            if (dev <= kAnchorTol * std::max(mag, 1e-300) || refine >= 14 || (tau_b - tau_a) < 1.0 / 1048576.0) break;
+            if (reuse && 0.5 * (tau_a + tau_b) <= tau_i) { restart = true; break; }   // halving would leave the current bit outside
+            tau_b = 0.5 * (tau_a + tau_b);   // halve: the old midpoint is the new end, the old quarter the new midpoint
+            b_special = false;
+            std::swap(tb, tm);
+            std::swap(tm, tq);
+            build(0.75 * tau_a + 0.25 * tau_b, ntab, tq);
+        }
+        if (restart) { prev_ok = false; continue; }   // again from the bit itself (no reuse)
+        std::size_t i1 = static_cast<std::size_t>(std::ceil((tau_b - tau0) / dtau - 1e-9));
+        i1 = std::min(count, std::max(i1, i + 1));
+        const std::size_t stride = static_cast<std::size_t>(ntab) + 1;
+        // c(lam) = ta + lam (4 tm - 3 ta - tb) + lam^2 (2 ta + 2 tb - 4 tm)
+        p1.resize(ta.p.size()); p2.resize(ta.p.size());
+        for (std::size_t j = 0; j < ta.p.size(); ++j) { p1[j] = 4.0 * tm.p[j] - 3.0 * ta.p[j] - tb.p[j]; p2[j] = 2.0 * ta.p[j] + 2.0 * tb.p[j] - 4.0 * tm.p[j]; }
+        dc1.resize(ta.dc.size()); dc2.resize(ta.dc.size());
+        for (std::size_t c = 0; c < ta.dc.size(); ++c) { dc1[c] = 4.0 * tm.dc[c] - 3.0 * ta.dc[c] - tb.dc[c]; dc2[c] = 2.0 * ta.dc[c] + 2.0 * tb.dc[c] - 4.0 * tm.dc[c]; }
+        const Cx sub1 = 4.0 * tm.sub_p - 3.0 * ta.sub_p - tb.sub_p, sub2 = 2.0 * ta.sub_p + 2.0 * tb.sub_p - 4.0 * tm.sub_p;
+        // does the beta term matter in this interval? (|beta Q| against |e P|, declared threshold 1e-15)
+        double emax = 0.0, bmax = 0.0, pmax = 0.0, qmax = 0.0;
+        for (std::size_t j = i; j < i1; ++j) { emax = std::max(emax, std::fabs(e[j])); bmax = std::max(bmax, std::fabs(beta[j])); }
+        for (const Cx& v : ta.p) pmax = std::max(pmax, std::abs(v));
+        for (const Cx& v : ta.q) qmax = std::max(qmax, std::abs(v));
+        const bool use_q = k > 0 && bmax * qmax > 1e-15 * emax * pmax;
+        std::uint32_t job_id = 0;
+        if (gpu_) {
+            // one job = the two anchor tables of this interval, as (pa, dp, qa, dq) in double-single
+            const std::size_t blk = stride * static_cast<std::size_t>(U) * 4;   // 5 blocks: pa, p1, p2, qa, dq
+            job_id = static_cast<std::uint32_t>(batch.jobs.size() / 3);
+            batch.jobs.push_back(static_cast<std::uint32_t>(batch.tab.size()));
+            batch.jobs.push_back(static_cast<std::uint32_t>(stride));
+            batch.jobs.push_back(use_q ? 1u : 0u);
+            const std::size_t base = batch.tab.size();
+            batch.tab.resize(base + 5 * blk, 0.0f);
+            auto put = [&](std::size_t block, const std::vector<Cx>& a, const std::vector<Cx>& b2, bool diff) {
+                for (std::size_t m = 0; m < stride * static_cast<std::size_t>(U); ++m) {
+                    const Cx v = diff ? b2[m] - a[m] : a[m];
+                    float* o = &batch.tab[base + block * blk + m * 4];
+                    to_ds(v.real(), o); to_ds(v.imag(), o + 2);
+                }
+            };
+            put(0, ta.p, tb.p, false);
+            for (std::size_t m = 0; m < p1.size(); ++m) {
+                float* o = &batch.tab[base + 1 * blk + m * 4]; to_ds(p1[m].real(), o); to_ds(p1[m].imag(), o + 2);
+                o = &batch.tab[base + 2 * blk + m * 4]; to_ds(p2[m].real(), o); to_ds(p2[m].imag(), o + 2);
+            }
+            if (use_q) { put(3, ta.q, tb.q, false); put(4, ta.q, tb.q, true); }
+        }
+        for (std::size_t j = i; j < i1; ++j) {
+            if (gpu_) {
+                const double tau = tau0 + static_cast<double>(j) * dtau;
+                const double lam = (tau - tau_a) / (tau_b - tau_a);
+                const double pr = has_pitch_ ? std::exp2(mod_sum(Dest::Pitch, tau) / 1200.0) : 1.0;
+                const double phase0 = phase_cycles(tau);
+                const double ej = e[j], bj = beta[j];
+                float ds[2];
+                const std::size_t rb = batch.rf.size();
+                batch.rf.resize(rb + 10 + 4 * static_cast<std::size_t>(U));
+                to_ds(ej, ds); batch.rf[rb] = ds[0]; batch.rf[rb + 1] = ds[1];
+                to_ds(lam * ej, ds); batch.rf[rb + 2] = ds[0]; batch.rf[rb + 3] = ds[1];
+                to_ds(lam * lam * ej, ds); batch.rf[rb + 4] = ds[0]; batch.rf[rb + 5] = ds[1];
+                to_ds(bj, ds); batch.rf[rb + 6] = ds[0]; batch.rf[rb + 7] = ds[1];
+                to_ds(lam * bj, ds); batch.rf[rb + 8] = ds[0]; batch.rf[rb + 9] = ds[1];
+                batch.ri.push_back(job_id);
+                double extra = 0.0;
+                for (int c = 0; c < U; ++c) {
+                    const double fi = f0 * ratio[c] * pr;
+                    const long nl = std::min<long>(nlimit(fi), ntab);
+                    const long double cyc = static_cast<long double>(ratio[c]) * phase0 + off[c];
+                    const double ph = static_cast<double>(cyc - std::floor(cyc));
+                    const Cx z1 = std::polar(1.0, kTwoPi * ph);
+                    float* o = &batch.rf[rb + 10 + 4 * static_cast<std::size_t>(c)];
+                    to_ds(z1.real(), o); to_ds(z1.imag(), o + 2);
+                    batch.ri.push_back(static_cast<std::uint32_t>(nl));
+                    if (s_.wave == Wave::Square) extra += (ta.dc[c] + (dc1[c] + dc2[c] * lam) * lam) * ej;
+                }
+                if (s_.sub > 0.0 && 0.5 * f0 * pr < band_hz) {
+                    const long double cyc = 0.5L * phase0;
+                    const Cx zs = std::polar(1.0, kTwoPi * static_cast<double>(cyc - std::floor(cyc)));
+                    Cx coef = (ta.sub_p + (sub1 + sub2 * lam) * lam) * ej;
+                    if (use_q) coef += (ta.sub_q + (tb.sub_q - ta.sub_q) * lam) * bj;
+                    extra += std::imag(coef * zs);
+                }
+                out[j] = extra;
+                batch_index.push_back(j);
+                continue;
+            }
+            const double tau = tau0 + static_cast<double>(j) * dtau;
+            const double lam = (tau - tau_a) / (tau_b - tau_a);
+            const double pr = has_pitch_ ? std::exp2(mod_sum(Dest::Pitch, tau) / 1200.0) : 1.0;
+            const double phase0 = phase_cycles(tau);
+            double total = 0.0;
+            for (int c = 0; c < U; ++c) {
+                const double fi = f0 * ratio[c] * pr;
+                const long nl = std::min<long>(nlimit(fi), ntab);
+                const long double cyc = static_cast<long double>(ratio[c]) * phase0 + off[c];
+                const double ph = static_cast<double>(cyc - std::floor(cyc));
+                const Cx z1 = std::polar(1.0, kTwoPi * ph);
+                Cx z = z1;
+                double part = 0.0;
+                const Cx* pa = &ta.p[c * stride]; const Cx* pc1 = &p1[c * stride]; const Cx* pc2 = &p2[c * stride];
+                const Cx* qa = &ta.q[c * stride]; const Cx* qb = &tb.q[c * stride];
+                const double ej = e[j], bj = beta[j];
+                for (long n = 1; n <= nl; ++n) {
+                    if ((n & 31) == 0) z = std::polar(1.0, kTwoPi * std::fmod(static_cast<double>(n) * ph, 1.0));
+                    Cx g = pa[n] + (pc1[n] + pc2[n] * lam) * lam;
+                    Cx coef = g * ej;
+                    if (use_q) coef += (qa[n] + (qb[n] - qa[n]) * lam) * bj;
+                    part += coef.real() * z.imag() + coef.imag() * z.real();
+                    z *= z1;
+                }
+                if (s_.wave == Wave::Square) part += (ta.dc[c] + (dc1[c] + dc2[c] * lam) * lam) * ej;
+                total += part;
+            }
+            if (s_.sub > 0.0 && 0.5 * f0 * pr < band_hz) {
+                const long double cyc = 0.5L * phase0;
+                const Cx zs = std::polar(1.0, kTwoPi * static_cast<double>(cyc - std::floor(cyc)));
+                Cx coef = (ta.sub_p + (sub1 + sub2 * lam) * lam) * e[j];
+                if (use_q) coef += (ta.sub_q + (tb.sub_q - ta.sub_q) * lam) * beta[j];
+                total += std::imag(coef * zs);
+            }
+            out[j] = total;
+        }
+        prev = tb; prev_tau = tau_b; prev_ok = !b_special;
+        i = i1;
+    }
+    if (gpu_ && !batch_index.empty()) {
+        batch.count = batch_index.size();
+#ifdef NAVA_HAS_GPU
+        handle.pending = gpu_->submit(std::move(batch));
+        handle.idx = std::move(batch_index);
+        handle.out = out;
+#else
+        throw std::runtime_error("GPU no compilada");
+#endif
+    }
+}
+
+}  // namespace nava::detail

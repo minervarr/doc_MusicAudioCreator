@@ -1,0 +1,109 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,longtable,array}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{La referencia fiel del DSD\\[2pt]\large Fase 1 de la meta de lanzamiento (\texttt{docs/21}, punto 1; mensajes 89--91)}
+\author{Claude, para Nerio}
+\date{2026-12-17}
+\begin{document}\maketitle
+
+\section{Qué es y por qué}
+El autor pidió (mensaje 90) ``un DSD completamente fiel, sin importar que se demore muchísimo'', para que sea el archivo
+contra el que se compara toda optimización del DSD. Desde ahora \texttt{nava exportar --dsd N} produce
+\textbf{solo} ese DSD: la entrada del lazo en cada bit es
+\[
+u_n=\int x(t)\,B_k\!\left(t-n+\tfrac{k}{2}\right)dt \qquad (t \text{ en bits},\ B_k \text{ el B-spline cardinal de orden } k,\ \text{área } 1)
+\]
+donde $x$ es la función \textbf{completa} del \texttt{.nava}: todos los armónicos, sin la banda de ningún formato.
+Cada valor que entra al lazo es el \emph{double} más cercano a esa integral exacta, y el programa lo \emph{certifica}:
+sabe con certeza cuál es. El lazo (orden 7 en cascada, max$|H|=1{,}4$, aritmética \texttt{double} en orden fijo) no cambia.
+
+\section{La función completa, sin sumar armónicos}
+Un tono clásico tiene una lista finita de armónicos: se suman todos, con la fase exacta (entero del bit por el numerador
+de la frecuencia, módulo su denominador por la tasa, más la fracción del instante).
+
+En la síntesis continua (\texttt{docs/20}) la serie de cada copia del unísono es infinita:
+$\sum_{n\ge1}\operatorname{Im}[c_n H(i n\omega)e^{i2\pi n\varphi}]$. No se suma: es, en cada instante, el
+\textbf{estado periódico} del filtro de segundo orden $H$ excitado por la onda dibujada tal cual (una rampa que salta,
+un escalón, un zigzag). Con $H$ en fracciones parciales, para un polo $p$ y periodo $1/f$:
+\[
+\int_0^\infty e^{pt'}u(t-t')\,dt'=\frac{1}{f}\,\frac{S_0}{1-e^{a}},\qquad a=\frac{p}{f},\qquad S_0=\int_0^1 e^{as}u(\varphi-s)\,ds,
+\]
+y con el polo doble (resonancia exactamente 0,5) aparece además $S_1=\int_0^1 s\,e^{as}u(\varphi-s)\,ds$. Como $u$ es un
+polinomio entre las esquinas de la onda, $S_0$ y $S_1$ son exactas (primitiva
+$e^{as}\sum_k(-1)^kP^{(k)}(s)/a^{k+1}$). Todo en doble-doble (unos 32 dígitos). Código: \texttt{SynthTone::complete\_dd}
+en \texttt{src/synthesis\_dd.cc}. Comprobación: la suma de armónicos hasta 3 y 6~MHz converge a esta forma cerrada
+(diferencia que baja al subir la banda: $2{,}5\times10^{-12}$ con 6~MHz en el pasabajos resonante).
+
+\section{La integral de cada bit}
+\begin{itemize}
+\item La ventana de cada bit se corta donde la función salta o se dobla: esquinas de la envolvente (racionales exactos),
+esquinas de los moduladores (medios periodos de LFO no senoidales, esquinas de las curvas) y los instantes en que la
+onda de una copia salta (la fase exacta cruza 0, el ancho o 1/2; secante dentro de un intervalo que encierra la raíz).
+\item Cada tramo liso se integra con Gauss-Legendre de 16 nodos y se compara con 11; si difieren más que la tolerancia, se
+parte en dos. La diferencia queda como cota del error de ese tramo.
+\item A la cota se suman: el error de la aritmética doble-doble (por el condicionamiento de la forma cerrada), lo que
+mueve el valor la incertidumbre de la fase (unos $10^{-32}$ ciclos por su tamaño) y, en cada salto de la onda, el área
+que movería un salto ubicado esa incertidumbre más allá. \textbf{Lección medida:} sin estos dos últimos términos la cota
+decía $2{,}5\times10^{-31}$ y el error real contra el oráculo era $8{,}4\times10^{-28}$ (sierra con vibrato a DSD256: la
+incertidumbre de la fase se amplifica por $f_s/f$). Ahora la cota es $2\times10^{-25}$ en ese caso: cubre lo medido.
+\item \textbf{Redondeo certificado:} se entrega el \emph{double} más cercano si la cota deja claro cuál es. Si no, se
+recalcula ese bit solo con la tolerancia más fina. Si aun así no se puede decidir (la integral exacta vale exactamente 0
+por simetría, una ventana centrada en un cruce por cero, o queda a menos de su cota de un punto medio entre dos
+\emph{doubles}), se usa el resultado de la referencia a esa tolerancia, para ese bit solo: determinista y dentro de su
+cota. Se cuentan y el informe lo declara (13 en un tono de prueba de 0,07~s, todos cruces por cero exactos).
+\end{itemize}
+Código: \texttt{ReferenceDsd} (\texttt{include/nava/reference.hh}, \texttt{src/reference.cc}).
+
+\section{Validación independiente}
+\texttt{tools/oraculo\_referencia.py} (Python, \texttt{decimal} de 45 dígitos, solo biblioteca estándar) calcula los
+mismos $u_n$ por otro camino: el filtro como su \textbf{respuesta al impulso} de libro de texto, periodizada, y la
+convolución con la onda integrada \emph{numéricamente}; los saltos por bisección; el B-spline por tramos; la fase del
+vibrato con el oráculo ya validado de \texttt{docs/20}. Siete tonos: sierra, cuadrada y triangular con pasabajos,
+pasaaltos y pasabanda (resonancia 0,5 incluida), unísono, sub, vibrato senoidal, triangular y cuadrado, ancho modulado,
+volumen y panorama modulados, y un tono clásico. 111 bits elegidos (dentro de cada tono, en el ataque, en ventanas con un
+salto, en esquinas de moduladores), a DSD64, DSD128 y DSD256.
+
+\textbf{Resultado} (\texttt{tests/reference\_test.cc}, en \texttt{ninja check}): peor error $8{,}4\times10^{-28}$ absoluto;
+el \emph{double} certificado es el más cercano al valor del oráculo en \textbf{111 de 111}.
+
+\section{Tiempo y archivo de trabajo}
+Es lenta a propósito. Medido (16 hilos): un tono de 1~s con 3 armónicos a DSD64 tarda 75~s; la v3 cuesta unos 4~ms por bit
+y por hilo. Por eso los valores van a un \textbf{archivo de trabajo} junto a la salida
+(\texttt{base.dsdN.trabajo}, 16 bytes por bit): se guardan por trozos y la cabecera dice cuántos están terminados (se
+asegura en el disco antes de anotarlo). Si la exportación se interrumpe, repetir la misma orden la reanuda. La clave
+del archivo es el SHA-256 (propio, \texttt{src/sha256.cc}, probado con los vectores de FIPS 180-4) del texto del
+\texttt{.nava}, la tasa, el núcleo y la versión de la definición: otro documento no reutiliza valores ajenos. Probado:
+interrumpida al 7,7~\% y reanudada da el mismo SHA-256 que de una vez; una prueba automática lo repite con basura
+escrita después de lo terminado. Al terminar bien, la herramienta borra el archivo de trabajo. El avance y el tiempo que
+falta se muestran cada 20~s.
+
+\section{Lo que salió del DSD}
+El camino anterior del DSD (armónicos bajo una banda de 390,625~Hz por múltiplo, GPU doble-simple, tablas de anclas,
+\texttt{--gpu-rapido}) ya no exporta DSD: daba otros bits. \texttt{--gpu-rapido} se eliminó del programa;
+\texttt{--gpu} y \texttt{--banda} quedan solo para el PCM hasta la fase 2 de la meta (PCM fiel), donde se aplicará la
+misma regla. Las optimizaciones futuras del DSD (fase 3) deben dar estos mismos bits: con redondeo certificado, cualquier
+método con una cota honesta entrega el mismo \emph{double}; los pocos valores no certificables los calcula llamando a
+esta misma referencia.
+
+\section{Exportaciones fieles hechas}
+\begin{longtable}{lllp{6.5cm}}
+Versión & Tasa & SHA-256 del \texttt{.dsf} & Informe \\\hline
+v1-fiel & DSD64 & \texttt{ee40d52e917883f4}\ldots & 2026-12-17T16:32:57Z a 2026-12-17T19:38:28Z (3~h~05~min, 280 veces la
+duración); 103\,115\,325 tramos, 20 valores recalculados a tolerancia fina, 20 no certificables (declarados), peor cota
+$1{,}9\times10^{-30}$; ganancia constante $-4{,}0$~dB; lazo estable, max$|s|=1{,}04$.\\
+\end{longtable}
+Huella completa: \texttt{ee40d52e917883f4059e62aaeae61fa1bd20e1bca9c3261106e365cd20839dce}. Archivos en
+\texttt{salidas/referencia/} (fuera del repositorio): el \texttt{.dsf}, su informe, su registro y
+\texttt{huellas.txt}. Las demás (v3 a DSD64, v1 y v3 a DSD128 y DSD256) corren una tras otra con
+\texttt{salidas/referencia/cola.sh}, que se reanuda si se interrumpe.
+
+\section{Pendiente en esta fase}
+\begin{itemize}
+\item Exportaciones fieles de la v3 a DSD64 y de la v1 y la v3 a DSD128 y DSD256 con sus SHA-256 (en cola).
+\item Medir el ruido en banda de la referencia frente a las exportaciones anteriores (\texttt{tools/modulador/medir.py}).
+\end{itemize}
+\end{document}

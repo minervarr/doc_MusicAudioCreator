@@ -1,0 +1,42 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Installing and Using the Program}
+
+\section{Installing}
+
+The program is delivered as one compressed package, \texttt{nava-0.1.0-linux-x86\_64.tar.zst}, which is made by \texttt{tools/empaquetar.py} and placed in the \texttt{dist/} folder. It needs no administrator rights.
+
+\begin{enumerate}
+  \item Open the package with the file manager (``extract here''), or with \texttt{tar -xf nava-0.1.0-linux-x86\_64.tar.zst}.
+  \item Run the file \texttt{instalar.sh} inside the new folder. It copies the program into the user's own folder (\texttt{\textasciitilde/.local/share/nava}) and links the command \texttt{nava} into \texttt{\textasciitilde/.local/bin}.
+  \item To remove it later, run \texttt{desinstalar.sh}. Music and exported files are never touched.
+\end{enumerate}
+
+The package also contains a short plain-language \texttt{LEEME.txt}, the examples and the manual. The program carries its C++ runtime inside, so it works on a clean system.
+
+\section{A First Sound}
+
+The folder \texttt{examples} has \texttt{tono.nava}, one A4 (440 Hz) note of three seconds. After installing:
+
+\begin{verbatim}
+nava info tono.nava
+nava renderizar tono.nava --sin-precision -o tono.wav
+\end{verbatim}
+
+The preview is written as \texttt{tono.sin-precision.wav}: it is for listening soon, not an export (no certified values). A faithful file is \texttt{nava renderizar ... -{}-con-precision}, or its short form \texttt{nava exportar}. One of the two modes is required.
+
+\section{Exporting at Maximum Fidelity}
+
+\begin{verbatim}
+nava exportar pieza.nava -o salida --pcm 24@96000
+nava exportar pieza.nava -o salida --dsd 128 --dff
+\end{verbatim}
+
+Before it starts, the program shows the quality it will reach, the estimated time and the limits of the computer and the format. The faithful method is \emph{slow on purpose}: a whole piece in DSD can take hours. The program shows progress and the time that remains, and if it is interrupted, repeating the same command resumes where it stopped.
+
+\section{Using Several Computers}
+
+The slow part can be shared. One computer coordinates with \texttt{nava coordinar} and the others lend their time with \texttt{nava ayudar ADDRESS}. A part of the calculation is accepted when identical copies arrive from different helpers, and a random sample of it is recomputed on the coordinator. The package includes \texttt{prestar.sh}, which lends a computer without installing anything. Opening the port (7737 by default) in the router is needed only to accept help from outside the home network.
+
+\section{Playing the Result}
+
+The exported files open in the author's player, Matrix\_Player. Playback to a device at maximum quality is a planned phase and is postponed by the author.

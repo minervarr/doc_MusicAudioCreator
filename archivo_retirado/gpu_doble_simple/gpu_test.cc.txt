@@ -1,0 +1,63 @@
+// GPU double-single path against the CPU double path (same tables, same records): the difference must be far below
+// what the DSD loop can resolve. Skipped (with a clear message, never silently) if no GPU is available.
+#undef NDEBUG   // the asserts ARE the test: keep them in the release build too
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "nava/parser.hh"
+#include "../src/gpu_synth.hh"
+#include "../src/synthesis.hh"
+using namespace nava;
+using namespace nava::detail;
+
+int main() {
+    std::string why;
+    auto gpu = GpuSynth::create(why);
+    if (!gpu) { std::printf("gpu: OMITIDA (%s)\n", why.c_str()); return 0; }
+    std::printf("gpu: dispositivo %s\n", gpu->device_name().c_str());
+    const char* variants[] = {
+        "onda=sierra",
+        "onda=sierra unison=4 desafinacion=8 sub=0.5",
+        "onda=sierra lfo=tono:40:25",
+        "onda=sierra filtro=pasabajos corte=2500 resonancia=1.4 curva=corte:0.005,0.01,0.5,0.01:1",
+        "onda=cuadrada ancho=0.4 lfo=ancho:30:0.1 filtro=pasabajos corte=2000 lfo=corte:7:0.5",
+        "onda=triangular filtro=pasabanda corte=1800 resonancia=2 lfo=volumen:20:3",
+    };
+    double worst_all = 0, worst_fast = 0;
+    for (const char* v : variants) {
+        auto d = parse(std::string("NAVA 1\ntono inicio=0.01 duracion=0.03 frecuencia=220 volumen=-3 posicion=0.3 ") + v + " envolvente=0.004,0.006,0.8,0.008\n");
+        assert(d);
+        const Tone& t = d->tones[0];
+        SynthTone cpu(t, to_double(t.duration)), dev(t, to_double(t.duration)), fastdev(t, to_double(t.duration));
+        dev.set_gpu(gpu.get());
+        fastdev.set_gpu(gpu.get(), true);
+        for (double fs : {96000.0, 2822400.0}) {
+            const double T = 1 / fs;
+            const int N = fs > 1e6 ? 40000 : 1500;
+            std::vector<double> e(N, 0.7), b(N, 0.4), a(N), g(N);
+            const double band = fs > 1e6 ? 25000.0 : 20000.0;
+            cpu.osc_block(0.0123, T, N, band, 3, T, e.data(), b.data(), a.data());
+            dev.osc_block(0.0123, T, N, band, 3, T, e.data(), b.data(), g.data());
+            double worst = 0, scale = 0;
+            for (int i = 0; i < N; ++i) { worst = std::max(worst, std::fabs(a[i] - g[i])); scale = std::max(scale, std::fabs(a[i])); }
+            std::printf("gpu: %-60.60s fs=%8.0f  dif=%.2e  (senal hasta %.3f, relativo %.1e)\n", v, fs, worst, scale, worst / scale);
+            worst_all = std::max(worst_all, worst / scale);
+            assert(scale > 0.05 && worst / scale < 1e-12);
+            // FAST tier (fp32 coefficients, fp32 recurrence in groups of four, DSD64): with and without the slope (beta) term
+            for (int with_beta = 0; with_beta < 2; ++with_beta) {
+                std::vector<double> bb(N, with_beta ? 0.4 : 0.0), a0(N), f0(N);
+                cpu.osc_block(0.0123, T, N, band, 3, T, e.data(), bb.data(), a0.data());
+                fastdev.osc_block(0.0123, T, N, band, 3, T, e.data(), bb.data(), f0.data());
+                double wf = 0, sc = 0;
+                for (int i = 0; i < N; ++i) { wf = std::max(wf, std::fabs(a0[i] - f0[i])); sc = std::max(sc, std::fabs(a0[i])); }
+                std::printf("gpu: nivel rapido %s fs=%8.0f  dif relativa %.1e (-%.0f dB)\n", with_beta ? "con beta" : "sin beta", fs, wf / sc, -20 * std::log10(wf / sc + 1e-300));
+                worst_fast = std::max(worst_fast, wf / sc);
+                assert(wf / sc < 1e-6);   // -120 dB: below the floor of DSD64 (118 to 123 dB)
+            }
+        }
+    }
+    std::printf("gpu ok: peor diferencia relativa doble-simple vs doble = %.2e; nivel rapido (DSD64) %.1e (%.0f dB)\n", worst_all, worst_fast, -20 * std::log10(worst_fast));
+}
