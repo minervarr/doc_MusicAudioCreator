@@ -4,13 +4,13 @@ This project was split into three independent sibling repositories. Old path in 
 
 | Old path | New repo / path |
 |---|---|
-| CMakeLists.txt, CMakePresets.json, LICENSE, include/, src/, instrumentos/*/(*.cc,*.hh) | src_MusicAudioCreator (same path) |
-| tools/nava/main.cc | src_MusicAudioCreator/tools/nava/main.cc |
-| tests/, examples/, assets/lacrimosa_andre.musicxml | test_MusicAudioCreator (same path) |
-| instrumentos/*/oraculo.py, tools/ (oraculo_*, modulador/, medidas/, transcripcion/, armonia/, versiones.py, fragmento.py, probar_matrix.py, empaquetar.py) | test_MusicAudioCreator (same path) |
-| docs/, cronologia.*, discrepancias.csv, archivo_retirado/, assets/README.tex, reference/README.tex, CLAUDE.md, tools/cierre.py | doc_MusicAudioCreator (same path) |
+| CMakeLists.txt, CMakePresets.json, LICENSE, include/, src/, instrumentos/*/(*.cc,*.hh) | src-music-creator (same path) |
+| tools/nava/main.cc | src-music-creator/tools/nava/main.cc |
+| tests/, examples/, assets/lacrimosa_andre.musicxml | test-music-creator (same path) |
+| instrumentos/*/oraculo.py, tools/ (oraculo_*, modulador/, medidas/, transcripcion/, armonia/, versiones.py, fragmento.py, probar_matrix.py, empaquetar.py) | test-music-creator (same path) |
+| docs/, cronologia.*, discrepancias.csv, archivo_retirado/, assets/README.tex, reference/README.tex, CLAUDE.md, tools/cierre.py | doc-music-creator (same path) |
 
-Build and run everything: `cmake -S test_MusicAudioCreator -B build -G Ninja && ninja -C build && ctest --test-dir build`
+Build and run everything: `cmake -S test-music-creator -B build -G Ninja && ninja -C build && ctest --test-dir build`
 (variables MAC_SRC_DIR / MAC_DOC_DIR). The rest of this file keeps the old paths (historical); scripts under tools/ and docs/
 still assume the monolith layout (run them from a merged checkout) and were not adapted.
 
