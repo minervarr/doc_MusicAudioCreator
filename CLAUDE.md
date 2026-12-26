@@ -4,8 +4,8 @@ This project was split into three independent sibling repositories. Old path in 
 
 | Old path | New repo / path |
 |---|---|
-| CMakeLists.txt, CMakePresets.json, LICENSE, include/, src/, instrumentos/*/(*.cc,*.hh) | src_MusicCreator (same path) |
-| tools/nava/main.cc | src_MusicCreator/tools/nava/main.cc |
+| CMakeLists.txt, LICENSE, ESSENCE.tex, include/, src/, instrumentos/*/(*.cc,*.hh) | src_MusicCreator (same path) |
+| tools/nava/main.cc, CMakePresets.json | test_MusicCreator (same path; the CLI is a developer tool) |
 | tests/, examples/, assets/lacrimosa_andre.musicxml | test_MusicCreator (same path) |
 | instrumentos/*/oraculo.py, tools/ (oraculo_*, modulador/, medidas/, transcripcion/, armonia/, versiones.py, fragmento.py, probar_matrix.py, empaquetar.py) | test_MusicCreator (same path) |
 | docs/, cronologia.*, discrepancias.csv, archivo_retirado/, assets/README.tex, reference/README.tex, CLAUDE.md, tools/cierre.py | doc_MusicCreator (same path) |
